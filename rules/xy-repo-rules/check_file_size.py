@@ -147,48 +147,37 @@ def display_path(path: str) -> str:
     return path.encode("utf-8", errors="backslashreplace").decode("utf-8")
 
 
-def check(repository_argument: str) -> list[Violation]:
-    repository = repository_root(repository_argument)
-    entries = read_index(repository)
-    entries_by_path: dict[str, list[IndexEntry]] = {}
-    for entry in entries:
-        entries_by_path.setdefault(entry.path, []).append(entry)
-    index_paths = set(entries_by_path)
-    blob_sizes = read_blob_sizes(repository, entries)
-    allowlist_data = read_allowlist(repository, index_paths)
+def parse_allowlist(data: bytes) -> tuple[list[tuple[str, Any]], list[Violation]]:
+    try:
+        parsed = json.loads(
+            data.decode("utf-8"),
+            object_pairs_hook=JsonObject,
+            parse_constant=invalid_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+        return [], [
+            Violation(
+                ALLOWLIST_PATH,
+                len(data),
+                f"白名单 JSON 格式不合法：{error}",
+            )
+        ]
+    if not isinstance(parsed, JsonObject):
+        return [], [
+            Violation(ALLOWLIST_PATH, len(data), "白名单顶层必须是 JSON 对象")
+        ]
+    return parsed.pairs, []
 
+
+def validate_allowlist_pairs(
+    pairs: list[tuple[str, Any]],
+    index_paths: set[str],
+    entries_by_path: dict[str, list[IndexEntry]],
+    blob_sizes: dict[str, int],
+) -> list[Violation]:
     violations: list[Violation] = []
-    allowlist_pairs: list[tuple[str, Any]] = []
-    if allowlist_data is not None:
-        try:
-            parsed = json.loads(
-                allowlist_data.decode("utf-8"),
-                object_pairs_hook=JsonObject,
-                parse_constant=invalid_json_constant,
-            )
-        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
-            violations.append(
-                Violation(
-                    ALLOWLIST_PATH,
-                    len(allowlist_data),
-                    f"白名单 JSON 格式不合法：{error}",
-                )
-            )
-        else:
-            if not isinstance(parsed, JsonObject):
-                violations.append(
-                    Violation(
-                        ALLOWLIST_PATH,
-                        len(allowlist_data),
-                        "白名单顶层必须是 JSON 对象",
-                    )
-                )
-            else:
-                allowlist_pairs = parsed.pairs
-
-    allowlist_paths = {path for path, _reason in allowlist_pairs}
     seen_paths: set[str] = set()
-    for path, reason in allowlist_pairs:
+    for path, reason in pairs:
         size = path_size(path, entries_by_path, blob_sizes)
         if path in seen_paths:
             violations.append(Violation(path, size, "白名单包含重复键"))
@@ -202,7 +191,15 @@ def check(repository_argument: str) -> list[Violation]:
             violations.append(Violation(path, size, "白名单理由必须是字符串"))
         elif not reason.strip():
             violations.append(Violation(path, size, "白名单理由不能为空或只含空白"))
+    return violations
 
+
+def check_blob_sizes(
+    entries: list[IndexEntry],
+    blob_sizes: dict[str, int],
+    allowlist_paths: set[str],
+) -> list[Violation]:
+    violations: list[Violation] = []
     for entry in entries:
         if entry.mode == "160000":
             continue
@@ -220,6 +217,36 @@ def check(repository_argument: str) -> list[Violation]:
             violations.append(
                 Violation(entry.path, size, "文件超过 100,000 字节且未列入白名单")
             )
+    return violations
+
+
+def check(repository_argument: str) -> list[Violation]:
+    repository = repository_root(repository_argument)
+    entries = read_index(repository)
+    entries_by_path: dict[str, list[IndexEntry]] = {}
+    for entry in entries:
+        entries_by_path.setdefault(entry.path, []).append(entry)
+    index_paths = set(entries_by_path)
+    blob_sizes = read_blob_sizes(repository, entries)
+    allowlist_data = read_allowlist(repository, index_paths)
+
+    if allowlist_data is None:
+        allowlist_pairs: list[tuple[str, Any]] = []
+        violations: list[Violation] = []
+    else:
+        allowlist_pairs, violations = parse_allowlist(allowlist_data)
+
+    allowlist_paths = {path for path, _reason in allowlist_pairs}
+    violations.extend(
+        validate_allowlist_pairs(
+            allowlist_pairs,
+            index_paths,
+            entries_by_path,
+            blob_sizes,
+        )
+    )
+
+    violations.extend(check_blob_sizes(entries, blob_sizes, allowlist_paths))
 
     return violations
 

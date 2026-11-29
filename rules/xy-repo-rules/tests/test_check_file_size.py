@@ -300,7 +300,7 @@ class CheckFileSizeTests(unittest.TestCase):
         self.assert_passes(result)
 
     def test_rejects_relative_repository_path(self) -> None:
-        repository = self.create_repository({})
+        _repository = self.create_repository({})
 
         result = subprocess.run(
             [sys.executable, str(CHECKER), "--repo", "relative/path"],
