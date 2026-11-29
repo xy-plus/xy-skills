@@ -75,9 +75,8 @@ body.detail-open main{padding-bottom:45vh}
 .what{margin:3px 0 0;color:var(--ink2);font-size:13.5px;overflow-wrap:anywhere}
 .why{margin:3px 0 0;color:var(--ink2);font-size:13px;overflow-wrap:anywhere}
 .why strong{color:var(--ink);font-weight:650}
-.source-label{display:inline-block;border:1px solid var(--hair);border-radius:4px;padding:0 5px;font-size:10.5px;color:var(--muted);white-space:nowrap}
-.source-label.quote{border-color:var(--docs);color:var(--ink2)}
-.source-label.draft{background:#fab219;border-color:#fab219;color:#0b0b0b;font-weight:650}
+.status-label{display:inline-block;border:1px solid var(--hair);border-radius:4px;padding:0 5px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+.status-label.draft{background:#fab219;border-color:#fab219;color:#0b0b0b;font-weight:650}
 .meter-line{display:flex;align-items:center;gap:8px;margin-top:6px;min-width:0}
 .meter{flex:1;height:6px;max-width:560px;min-width:0;background:var(--track);border-radius:3px;overflow:hidden}
 .fill{display:flex;height:100%;min-width:3px;overflow:hidden}
@@ -104,9 +103,6 @@ body.detail-open main{padding-bottom:45vh}
 .detail-panel p{margin:8px 0;color:var(--ink2);font-size:14px;overflow-wrap:anywhere}
 .detail-note{display:block;margin-top:4px;color:var(--muted);font-size:11px}
 .detail-panel h3{margin:12px 0 0;font-size:12px;color:var(--muted);font-weight:650}
-.detail-panel blockquote{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--docs);background:var(--page);font-size:13px;color:var(--ink2);border-radius:0 6px 6px 0;overflow-wrap:anywhere}
-.detail-panel .citation-origin{display:block;margin-top:4px;color:var(--muted);font-size:11px}
-.detail-panel p.citation-origin{margin:4px 0 0;font-size:12px}
 .detail-list{list-style:none;margin:0;padding:0}
 .detail-list li{border-bottom:1px solid var(--hair);padding:7px 2px;font-size:13px}
 .detail-list button{color:var(--uses);overflow-wrap:anywhere}
@@ -153,7 +149,7 @@ for (const [sourceId, feature] of Object.entries(features)) {
 }
 const lineKeys = ["code", "tests", "docs", "comments"];
 const lineTitles = { code: "代码", tests: "测试", docs: "文档", comments: "注释" };
-const sourceLabels = { 原话: "你的原话", 确认: "你确认过", 起草: "AI 起草 · 等你拍板" };
+const whyStatusLabels = { 确认: "你确认过", 起草: "AI 起草 · 等你拍板" };
 const rows = new Map();
 const childLists = new Map();
 const ownBlocks = new Map();
@@ -198,18 +194,9 @@ __FEATURE_PICTURE_SCRIPT__
 <script>
 "use strict";
 
-function appendSourceLabel(parent, source) {
-  const modifier = source === "原话" ? " quote" : source === "起草" ? " draft" : "";
-  parent.append(make("span", `source-label${modifier}`, sourceLabels[source]));
-}
-
-function appendRootCitation(parent, why) {
-  if (why.quote) {
-    parent.append(document.createElement("br"), document.createTextNode(`原话：「${why.quote}」`));
-  }
-  if (why.from) {
-    parent.append(document.createElement("br"), document.createTextNode(`出处：${why.from}`));
-  }
+function appendWhyStatus(parent, status) {
+  const modifier = status === "起草" ? " draft" : "";
+  parent.append(make("span", `status-label${modifier}`, whyStatusLabels[status]));
 }
 
 function appendMetrics(parent, lines) {
@@ -345,7 +332,7 @@ function renderFeature(featureId, level) {
   body.append(make("p", "what", feature.what));
   const why = make("p", "why");
   why.append(make("strong", "", "为什么："), document.createTextNode(feature.why.text));
-  appendSourceLabel(why, feature.why.source);
+  appendWhyStatus(why, feature.why.status);
   body.append(why);
 
   appendBar(body, feature);
@@ -402,8 +389,7 @@ function renderHeader() {
   document.querySelector("#page-what").textContent = rootFeature.what;
   const why = document.querySelector("#page-why");
   why.append(make("strong", "", "为什么："), document.createTextNode(rootFeature.why.text));
-  appendSourceLabel(why, rootFeature.why.source);
-  appendRootCitation(why, rootFeature.why);
+  appendWhyStatus(why, rootFeature.why.status);
 
   const totalLines = rootFeature.lines.total;
   const total = sumLines(totalLines);
@@ -482,7 +468,7 @@ function itemList(items) {
     const line = make("li", "");
     line.append(make("span", "item-text", item.text));
     if (item.status === "起草") {
-      line.append(make("small", "source-label draft", "等你拍板"));
+      line.append(make("small", "status-label draft", "等你拍板"));
     }
     list.append(line);
   }
@@ -516,19 +502,8 @@ function openDetails(featureId) {
   }
   panel.append(make("h3", "", "为什么要"));
   const why = make("p", "why-detail-body", feature.why.text);
-  appendSourceLabel(why, feature.why.source);
+  appendWhyStatus(why, feature.why.status);
   panel.append(why);
-
-  if (feature.why.source === "原话" && feature.why.quote) {
-    const citation = make("blockquote", "");
-    citation.append(make("span", "", `「${feature.why.quote}」`));
-    if (feature.why.from) {
-      citation.append(make("small", "citation-origin", `来源：${feature.why.from}`));
-    }
-    panel.append(citation);
-  } else if (feature.why.source === "确认" && feature.why.from) {
-    panel.append(make("p", "citation-origin", `确认来历：${feature.why.from}`));
-  }
 
   if (feature.cycle_with.length) {
     const members = feature.cycle_with.map((otherFeature) => ({

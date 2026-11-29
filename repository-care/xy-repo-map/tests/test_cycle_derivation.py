@@ -17,7 +17,7 @@ class CycleDerivationTest(unittest.TestCase):
             "root",
             "",
             children=children,
-            source="原话",
+            status="确认",
             items=[],
             subrepositories=[],
             external_dependencies=[],
@@ -30,8 +30,8 @@ class CycleDerivationTest(unittest.TestCase):
     def test_cycle_is_listed_on_each_involved_feature(self):
         data = self.build_cycle_map(
             [
-                feature("alpha", "alpha", children=[], source="起草", items=[]),
-                feature("beta", "beta", children=[], source="原话", items=[]),
+                feature("alpha", "alpha", children=[], status="起草", items=[]),
+                feature("beta", "beta", children=[], status="确认", items=[]),
             ],
             {
                 "alpha/module.py": "import beta.module\n",
@@ -47,7 +47,7 @@ class CycleDerivationTest(unittest.TestCase):
 
     def test_cycles_use_code_imports_and_exclude_tests_and_nested_features(self):
         children = [
-            feature(name, name, children=[], source="原话", items=[])
+            feature(name, name, children=[], status="确认", items=[])
             for name in ("alpha", "beta", "gamma", "delta", "epsilon", "single")
         ]
         children.append(
@@ -59,11 +59,11 @@ class CycleDerivationTest(unittest.TestCase):
                         "nested",
                         "container/nested",
                         children=[],
-                        source="原话",
+                        status="确认",
                         items=[],
                     )
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )

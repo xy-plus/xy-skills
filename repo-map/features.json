@@ -4,9 +4,7 @@
   "what": "一组 Claude Code skill：定规矩、管流程、记账、协作、管文件、收拾仓库；读完 README 就能装好用起来。",
   "why": {
     "text": "AI 能干活，但不守规矩、不记事、不收拾；我不想每次都盯着。",
-    "source": "确认",
-    "quote": "",
-    "from": "20261110 清扫决定页面第一页"
+    "status": "确认"
   },
   "directory": "",
   "items": [
@@ -104,9 +102,7 @@
       "what": "AI 做事都守铁律；动仓库时还守仓库规范。",
       "why": {
         "text": "AI 写东西爱打补丁、爱多加东西，得有底线管住。",
-        "source": "确认",
-        "quote": "",
-        "from": "20261110 清扫决定页面第一页"
+        "status": "确认"
       },
       "directory": "rules",
       "items": [],
@@ -117,9 +113,7 @@
           "what": "先追到问题本质并改正出错处；把约束做进设计，让误用难发生；代码和文档只保留满足已定要求的内容，并检查更小做法。",
           "why": {
             "text": "出了问题要改根因，不要在别处加东西收拾后果。",
-            "source": "原话",
-            "quote": "打补丁就是不改出错处，而在别处加东西收拾后果。",
-            "from": "rules/xy-iron-law/SKILL.md 第 1 条"
+            "status": "确认"
           },
           "directory": "rules/xy-iron-law",
           "items": [
@@ -167,9 +161,7 @@
           "what": "任何人或 agent 看完 README.md，就能直接上手这个仓库的所有事情；命名清楚简单；项目、目录和文件有合理层级、职责边界和功能复用；文档尽量写在代码注释里；被跟踪文件遵守大小限制。",
           "why": {
             "text": "积极删掉不必要的代码和文档，不留历史包袱和补丁。",
-            "source": "原话",
-            "quote": "积极删除或合并不必要的代码或文档；我不喜欢历史包袱和打补丁。",
-            "from": "rules/xy-repo-rules/SKILL.md@ba80447 第 7 条"
+            "status": "确认"
           },
           "directory": "rules/xy-repo-rules",
           "items": [
@@ -206,12 +198,10 @@
     {
       "id": "xy-workflow",
       "title": "标准工作流程",
-      "what": "按任务性质和规模选流程，输出调查答案或完成经审查、验证的改动。",
+      "what": "按任务性质和规模选流程，完成经审查、验证的改动，并长期保留结论、约束和实现经验。",
       "why": {
         "text": "规模分档照 superpowers 原文（固定版本）：它的方案好用，直接调用、不自己另定判据；审查、全套测试和合入照走，结果才靠得住。",
-        "source": "确认",
-        "quote": "",
-        "from": "/data/user/xy/runs/-home-xy-xy-skills/20261114-011056-xy-skills-recheck-round/xy-goal/quotes/97.md（选择题回答：按照最新的superpower来定）"
+        "status": "确认"
       },
       "directory": "xy-workflow",
       "items": [
@@ -327,8 +317,8 @@
         },
         {
           "id": "preserve-lasting-decisions",
-          "text": "任务完成前把仍需长期遵守的要求和实现经验留在维护中的代码或文档。",
-          "status": "确认"
+          "text": "任务完成前把 spec 中需要长期保留的结论、约束和实现经验写进维护中的代码或文档。",
+          "status": "起草"
         },
         {
           "id": "clean-exclusive-resources",
@@ -389,9 +379,7 @@
       "what": "标准工作流程复用需求澄清、审查和任务跟踪能力；需求澄清也可单独调用。",
       "why": {
         "text": "这些本事流程里都要用；需求澄清我有时也直接单独用。",
-        "source": "原话",
-        "quote": "它虽然会被标准工作流用到，但偶尔我需要用的时候，也会直接单独去调用",
-        "from": "20261110 清扫决定页面第二页 R1"
+        "status": "确认"
       },
       "directory": "workflow-capabilities",
       "items": [],
@@ -402,9 +390,7 @@
           "what": "只在用户或流程明确要求时，把用户必须决定的事项逐题做成带建议的选择题。",
           "why": {
             "text": "AI 自己查得到的先查；确需用户决定的事项，再给出清楚且带建议的问题。",
-            "source": "确认",
-            "quote": "",
-            "from": "20261110 清扫决定页面第一页"
+            "status": "确认"
           },
           "directory": "workflow-capabilities/sync-think",
           "items": [
@@ -434,12 +420,10 @@
         {
           "id": "xy-review",
           "title": "对抗审查",
-          "what": "主审和剃刀先各自从用户原话和已审 spec 推导根与最少要求，再对照代码或文档；主审逐块对照对象与推导 need，同一 need 对上多块时先写合成后的写法再判断是否合并；报告用脚本校验，代码审查另回应扫描命中，三轮未过先判因。",
+          "what": "主审和剃刀各自从上游要求推导问题，再审代码或文档；主审找遗漏和偏离，剃刀找多余内容；功能图只核理由批准状态，报告用脚本校验，三轮未过先判因。",
           "why": {
             "text": "用户决定本次把反向对照并入 S1，要求审查者逐块核对对象与推导 need，并判断同一 need 下多块是否应合并。",
-            "source": "原话",
-            "quote": "这次并进 S1 一起做（推荐）",
-            "from": "/data/user/xy/runs/-home-xy-xy-skills/20261120-112623-xy-skills-full-review/xy-goal/quotes/36.md"
+            "status": "确认"
           },
           "directory": "workflow-capabilities/xy-review",
           "items": [
@@ -505,8 +489,8 @@
             },
             {
               "id": "trace-reasons-to-source",
-              "text": "新增或改动功能时核对理由引文和确认回答是否能从原件中找到。",
-              "status": "确认"
+              "text": "新增或改写的理由和条目，只有用户批准过的文字才标「确认」，其余标「起草」。",
+              "status": "起草"
             },
             {
               "id": "protect-report-destination",
@@ -655,7 +639,7 @@
             },
             {
               "id": "review-feature-map-changes",
-              "text": "主审会核对用户可见变化是否同步到所属功能，并核实新增或改写条目的状态和确认出处。",
+              "text": "主审核对用户可见变化已登记，新增或改写条目与理由状态正确；只有用户批准过的文字标「确认」。",
               "status": "起草"
             },
             {
@@ -681,9 +665,7 @@
               "what": "按文件名匹配并校验推导、主审、剃刀和判因报告模板，核对结论与发现；检查主审反向对照的块不重复、need 与同轮推导一致，多块对应项的 blocks 匹配且 merged_text 非空；代码审查还逐条回应扫描命中和清理类别，并拒绝重复 JSON 键。",
               "why": {
                 "text": "用户决定本次把反向对照并入 S1，并由检查器校验对应结构。",
-                "source": "原话",
-                "quote": "这次并进 S1 一起做（推荐）",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261120-112623-xy-skills-full-review/xy-goal/quotes/36.md"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-review/review_report_check",
               "items": [
@@ -776,9 +758,7 @@
               "what": "报告里引用铁律或仓库规范时，核对引的是不是那一条的逐字原文。",
               "why": {
                 "text": "审查者容易凭印象转述规范，一转述就可能走样。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261111-044910-xy-skills-cleanup-incremental/decisions/answers.json#answers.L6"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-review/rule_quote_check",
               "items": [
@@ -806,9 +786,7 @@
               "what": "非正式改测循环按各目录最大的记录轮号检查判因文件；达到三轮且缺少有效判因时报告问题。目录参数缺失或路径不是目录时以用法错误退出。",
               "why": {
                 "text": "反复改同一处却不过，多半是方向错了，继续改只是空转。",
-                "source": "确认",
-                "quote": "",
-                "from": "20261110 清扫决定页面第一页"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-review/stuck_loop_audit",
               "items": [
@@ -831,9 +809,7 @@
               "what": "在基准到送审提交的内容改动处定位重复块、重复测试、复杂度和超长文件信号，并给出稳定编号和行范围。",
               "why": {
                 "text": "改动清理扫描是审查能力中的一项专有本事，审查流程和报告检查都会使用。",
-                "source": "起草",
-                "quote": "",
-                "from": ""
+                "status": "起草"
               },
               "directory": "workflow-capabilities/xy-review/change_scan",
               "items": [
@@ -853,9 +829,7 @@
           "what": "自动记录原话、对账事项并按判据验收；在办事项定时推进，换会话可接续，关闭前由独立新审查者复核。",
           "why": {
             "text": "长任务里 AI 会忘掉或悄悄放宽我的要求，所以以我的原话为准。",
-            "source": "确认",
-            "quote": "",
-            "from": "20261110 清扫决定页面第一页"
+            "status": "确认"
           },
           "directory": "workflow-capabilities/xy-goal",
           "items": [
@@ -912,9 +886,7 @@
               "what": "主会话用户消息及选择题的问题、选项和回答由程序自动逐字保存并编号。",
               "why": {
                 "text": "让 AI 自己抄会抄错、抄漏。",
-                "source": "确认",
-                "quote": "",
-                "from": "20261110 清扫决定页面第二页 R4"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-goal/capture_quotes",
               "items": [
@@ -952,9 +924,7 @@
               "what": "把原话、事项、判据和验收记录连起来；查看时能发现待处理原话，关闭前由独立审查者复核。具体约束留在合并后的确认条目中。",
               "why": {
                 "text": "事情做没做完，要对着我的原话核，不能凭 AI 自己说。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261112-011603-xy-skills-full-cleanup/decisions/answers.json#answers.P1,answers.P7"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-goal/track_and_verify",
               "items": [
@@ -1062,9 +1032,7 @@
               "what": "换一个会话也能接着办同一件事，原话和事项跟着走。",
               "why": {
                 "text": "长任务难免换会话，不能每次从头再说一遍。",
-                "source": "确认",
-                "quote": "",
-                "from": "20261110 清扫决定页面第一页"
+                "status": "确认"
               },
               "directory": "workflow-capabilities/xy-goal/contract_takeover",
               "items": [
@@ -1091,9 +1059,7 @@
       "what": "识别过大的任务，把适合独立验收的部分交给不同会话，需要时再拆，并按交接约定收尾每个会话；换会话继续只是其中一种用法。",
       "why": {
         "text": "大事一个会话做不完、也难一次验收：拆给不同会话，才能并行推进、分别验收。",
-        "source": "确认",
-        "quote": "",
-        "from": "/data/user/xy/runs/-home-xy-xy-skills/20261114-011056-xy-skills-recheck-round/xy-goal/quotes/100.md（选择题回答：改成说清解决什么问题）"
+        "status": "确认"
       },
       "directory": "xy-handoff",
       "items": [
@@ -1245,9 +1211,7 @@
           "what": "开工前发现交接缺项、重复字段或格式错误，避免接手方带着信息缺口开始。",
           "why": {
             "text": "交接说明缺一块，接手的会话就会带着缺口干活。",
-            "source": "确认",
-            "quote": "",
-            "from": "20261110 清扫决定页面第一页"
+            "status": "确认"
           },
           "directory": "xy-handoff/handoff_note_check",
           "items": [
@@ -1290,9 +1254,7 @@
           "what": "在会话结束前停止并删除自身会话，确认它从会话列表中消失。",
           "why": {
             "text": "只停止会话进程会让它留在会话列表里；自删流程需要确认会话确实被删除。",
-            "source": "起草",
-            "quote": "",
-            "from": ""
+            "status": "起草"
           },
           "directory": "xy-handoff/self_delete",
           "items": [
@@ -1312,9 +1274,7 @@
       "what": "工作中写出的文件各有去处；运行目录按规则归档，过期自动清理，确定作废的事项产物可以安全提前删除。",
       "why": {
         "text": "AI 干活会到处留临时文件，不管就越积越多。",
-        "source": "确认",
-        "quote": "",
-        "from": "20261110 清扫决定页面第一页"
+        "status": "确认"
       },
       "directory": "xy-runs",
       "items": [
@@ -1361,9 +1321,7 @@
           "what": "按保留期限自动回收达到期限的运行目录。",
           "why": {
             "text": "没人会记得回头手动删。",
-            "source": "确认",
-            "quote": "",
-            "from": "/data/user/xy/runs/-home-xy-xy-skills/20261110-070411-xy-skills-repo-map-cleanup-redesign/cleanup/decisions-answer.json A18"
+            "status": "确认"
           },
           "directory": "xy-runs/scheduled_cleanup",
           "items": [
@@ -1513,9 +1471,7 @@
       "what": "看清仓库里有哪些功能、各占多少，按我点的范围把多余的清掉。",
       "why": {
         "text": "AI 写的代码太多了，要能整理，让仓库干净。",
-        "source": "原话",
-        "quote": "ai写的代码太多了，应该怎么整理，让仓库干净？",
-        "from": "20261031-002858-xy-skills-cleanup-skill 原话 1"
+        "status": "确认"
       },
       "directory": "repository-care",
       "items": [],
@@ -1523,12 +1479,10 @@
         {
           "id": "xy-repo-map",
           "title": "仓库功能图",
-          "what": "让审核者对照仓库当前实现和功能意图，发现偏差、过期或不值得保留的功能，并据此修正功能图或删减功能。",
+          "what": "让审核者对照功能意图、理由批准状态和当前实现，发现偏差、过期或不值得保留的功能。",
           "why": {
             "text": "以后审核，就是看仓库实际情况和图的情况，功能多了应该删掉或更新图。",
-            "source": "原话",
-            "quote": "以后审核，就是看仓库实际情况和图的情况，功能多了应该删掉or更新图",
-            "from": "20261031-002858-xy-skills-cleanup-skill 原话 5"
+            "status": "确认"
           },
           "directory": "repository-care/xy-repo-map",
           "items": [
@@ -1554,12 +1508,12 @@
             },
             {
               "id": "waiting-marker",
-              "text": "理由或条目尚未确认的功能显示“等你拍板”，同一功能只计一次。",
-              "status": "确认"
+              "text": "理由标「确认」时页面显示「你确认过」；标「起草」时显示「AI 起草 · 等你拍板」，有起草条目的功能也显示「等你拍板」。",
+              "status": "起草"
             },
             {
               "id": "draft-ai-written-items",
-              "text": "AI 新写或改写的条目在用户确认该条文字前标为「起草」。",
+              "text": "AI 新写或改写的理由和条目在用户批准前标「起草」，批准后改为「确认」。",
               "status": "起草"
             },
             {
@@ -1577,12 +1531,10 @@
             {
               "id": "validate-feature-list",
               "title": "校验功能清单",
-              "what": "清单写得对不对：字段齐不齐、出处有没有填、目录和入口在不在。",
+              "what": "检查功能清单字段、理由批准状态、目录和条目格式是否有效。",
               "why": {
                 "text": "功能清单是人写的，写错了要当场指出来。",
-                "source": "确认",
-                "quote": "",
-                "from": "20261110 清扫决定页面第一页"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/validate_feature_list",
               "items": [
@@ -1593,8 +1545,8 @@
                 },
                 {
                   "id": "why-source",
-                  "text": "每个功能的理由须说明理由文字及出处类型，并按原话、用户确认或未确认草稿填写相符的引用与来历。",
-                  "status": "确认"
+                  "text": "每个功能理由只记非空文字和「确认」或「起草」状态；用户批准后才标「确认」。",
+                  "status": "起草"
                 },
                 {
                   "id": "user-item-shape",
@@ -1640,9 +1592,7 @@
               "what": "按文件实际服务的功能归属，以便规模统计和使用关系计入对应功能；测试按其断言实际检查的行为确定归属。",
               "why": {
                 "text": "行数要算到功能头上，先得知道每个文件是谁的。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261112-011603-xy-skills-full-cleanup/decisions/answers.json#answers.P5"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/assign_files",
               "items": [
@@ -1665,9 +1615,7 @@
               "what": "每个功能的代码、测试、文档、注释各多少行，文档多少字。",
               "why": {
                 "text": "审核时要看每个功能花了多少行，判断配不配得上它的理由、哪里能删。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261111-044910-xy-skills-cleanup-incremental/decisions/answers.json#answers.L1"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/count_lines",
               "items": [
@@ -1710,9 +1658,7 @@
               "what": "`repo-map/skip.json` 里的路径所含内容不计行数和文档字数、不推导出站关系，也不参加清扫审查；未跳过的文件导入或提及这些路径时，关系仍照常显示。",
               "why": {
                 "text": "有些内容（比如实验记录）不需要参与优化，要能整块跳过。",
-                "source": "原话",
-                "quote": "需要有白名单，比如quant workspace下面的实验文档就是不需要参与优化的，就应该被全量跳过",
-                "from": "20261113-091419-xy-skills-cleanup-text 原话 3"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/skip_paths",
               "items": [
@@ -1745,9 +1691,7 @@
               "what": "识别仓内 Python 导入、代码或文档中的文件路径和功能目录名提及，以及已声明外部依赖的使用关系。",
               "why": {
                 "text": "有些功能和规范会被许多地方依赖，但关系不容易看出来。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261113-173826-xy-skills-text-cleanup/decisions/answers.json#answers.L7（选「按建议改」，题面同目录 decisions.json 的 L7）"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/find_dependencies",
               "items": [
@@ -1782,12 +1726,10 @@
             {
               "id": "render-feature-tree",
               "title": "出图",
-              "what": "把功能清单画成手机上也能看的一页：默认看横向树图，可切到文字视图，点功能弹出详情。",
+              "what": "把功能清单画成一页可离线查看的功能图，显示理由和批准状态；可切换树图、文字视图并查看详情。",
               "why": {
                 "text": "功能图用于审核仓库，看实际功能是否与图相符。",
-                "source": "确认",
-                "quote": "",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261113-173826-xy-skills-text-cleanup/decisions/answers.json#answers.L7（选「按建议改」，题面同目录 decisions.json 的 L7）"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/render_feature_tree",
               "items": [
@@ -1838,8 +1780,8 @@
                 },
                 {
                   "id": "feature-context-details",
-                  "text": "点击功能节点可查看名称、上级路径、「要什么」以及理由和出处。",
-                  "status": "确认"
+                  "text": "点击功能可查看名称、上级路径、「要什么」、理由和理由的批准状态。",
+                  "status": "起草"
                 },
                 {
                   "id": "list-feature-items",
@@ -1960,9 +1902,7 @@
               "what": "把主仓和已登记子仓的图接成总图；外部依赖名与其他仓功能目录名唯一匹配时显示为可点关系，未匹配或匹配多个时仍标为外部。",
               "why": {
                 "text": "在工作区要能看到完整的图，点进每个仓，看到仓与仓之间的关联。",
-                "source": "原话",
-                "quote": "比如我现在在 quant workspace 下，可以看到一个完整的图，也能看到单独每个仓库（比如 quant data 或 quant engine）自己的图。",
-                "from": "20261111-044910-xy-skills-cleanup-incremental 原话 47"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/workspace_map",
               "items": [
@@ -1990,9 +1930,7 @@
               "what": "把页面发到我自己的网页平台上，给我一个能打开的链接。",
               "why": {
                 "text": "图要发出来，我才看得到。",
-                "source": "确认",
-                "quote": "",
-                "from": "20261110 清扫决定页面第一页"
+                "status": "确认"
               },
               "directory": "repository-care/xy-repo-map/repo_map_lib/publish_to_platform",
               "items": [
@@ -2029,12 +1967,10 @@
         {
           "id": "xy-cleanup",
           "title": "仓库清扫",
-          "what": "定期清扫按功能审批：只展示上次认可后新增或变过的功能，让用户逐个决定保留或不要。",
+          "what": "按功能展示改动和理由批准状态，让用户决定保留或删除，并把批准状态记入功能图。",
           "why": {
             "text": "定期清扫只需要把新增或变过的功能展示给用户逐个审批。",
-            "source": "原话",
-            "quote": "AI 就把从上一次到这一次新增的功能展示给用户看。用户看后判断这些功能是否确实需要，再逐个做决定，决定保留还是不保留。",
-            "from": "/data/user/xy/runs/-home-xy-xy-skills/20261118-184541-xy-skills-cleanup-focus/xy-goal/quotes/24.md"
+            "status": "确认"
           },
           "directory": "repository-care/xy-cleanup",
           "items": [
@@ -2055,8 +1991,8 @@
             },
             {
               "id": "unverified-reason-draft",
-              "text": "找不到可核实的理由原话或用户规范时，功能理由保持待确认状态。",
-              "status": "确认"
+              "text": "用户还没批准的功能理由标为「起草」，批准后改为「确认」。",
+              "status": "起草"
             },
             {
               "id": "actual-use-judgment",
@@ -2100,8 +2036,8 @@
             },
             {
               "id": "review-evidence-pack",
-              "text": "审查者能查阅实际使用记录、历次决定和功能理由原件后再判断。",
-              "status": "确认"
+              "text": "审查者可查看实际使用记录和历次清扫决定；功能图直接显示理由文字和批准状态。",
+              "status": "起草"
             },
             {
               "id": "implementation-completeness",
@@ -2110,7 +2046,7 @@
             },
             {
               "id": "reason-validity-review",
-              "text": "卡片展示功能理由及其出处；理由仍是起草时须由用户确认。",
+              "text": "卡片展示功能理由和批准状态；用户还没批准的理由标为「起草」。",
               "status": "起草"
             },
             {
@@ -2150,8 +2086,8 @@
             },
             {
               "id": "decision-answer-record",
-              "text": "用户提交的每项决定和补充说明都能留作可引用的原始记录，含义不清时先询问。",
-              "status": "确认"
+              "text": "清扫决定和备注留在本次运行目录供终审核对，含义不清时先询问。",
+              "status": "起草"
             },
             {
               "id": "decision-directed-changes",
@@ -2215,7 +2151,7 @@
             },
             {
               "id": "confirm-card-drafts",
-              "text": "选「照建议」「留」或「按我写的改」时确认卡片列出的起草条目和功能理由；「留，下次还问我」不改图、不确认起草。",
+              "text": "用户选「照建议」「留」或「按我写的改」时，将卡片列出的理由和条目从「起草」改为「确认」；选「留，下次还问我」不改图。",
               "status": "起草"
             },
             {
@@ -2266,9 +2202,7 @@
               "what": "清扫里要我定的事放在一个网页上，每条有自己的选项和一个可以自己写的框，我点完提交就行；没提交的选择和填写存在浏览器里，在浏览器能存时，刷新或重开页面能恢复。拒绝含重复键的 JSON。改写文档的提议逐段对照显示原文和改写。",
               "why": {
                 "text": "一次要答几十条，来回反馈很麻烦。",
-                "source": "原话",
-                "quote": "尤其是像你现在一次给了几十道题，如果我需要反复地跟你给这种反馈，其实会很麻烦",
-                "from": "20261110-070411-xy-skills-repo-map-cleanup-redesign 原话 61"
+                "status": "确认"
               },
               "directory": "repository-care/xy-cleanup/decision_page",
               "items": [
@@ -2391,9 +2325,7 @@
               "what": "重复清扫时默认只审上次认可后新增或变过的功能，并给出上次认可的提交。",
               "why": {
                 "text": "重复清扫时，按上次认可的提交到最新提交之间的改动，确定哪些功能需要重审。",
-                "source": "原话",
-                "quote": "知道上次用户确认过的图对应的commit，到最新的commit，改过的代码对应哪些功能，哪些功能就是要审的",
-                "from": "/data/user/xy/runs/-home-xy-quant-workspace/20261119-164854-quant-engine-repo-map-trial-migration/xy-goal/quotes/43.md"
+                "status": "确认"
               },
               "directory": "repository-care/xy-cleanup/changed_features_only",
               "items": [
@@ -2429,7 +2361,7 @@
                 },
                 {
                   "id": "block-draft-approval",
-                  "text": "要记录为已认可的功能，其理由或任一条目仍是起草状态时拒绝记录；留到下次清扫的功能不受此限制。",
+                  "text": "要记录为已认可的功能，理由和每个条目的状态都须为「确认」；仍为「起草」时拒绝记录，留到下次的功能除外。",
                   "status": "起草"
                 },
                 {
@@ -2458,12 +2390,10 @@
             {
               "id": "feature-cards",
               "title": "校验功能卡片并拼出决定页",
-              "what": "子代理按计划为功能撰写卡片；命令校验卡片，再按计划拼成决定页。",
+              "what": "按计划整理功能理由、批准状态、使用情况和改动，校验后拼成决定页。",
               "why": {
                 "text": "按功能给人审批，粒度不能小到增加人的负担。",
-                "source": "原话",
-                "quote": "给人审批的话，我觉得尽量以功能为单位给人看会更好、更合适一点。功能的粒度我觉得不能更小了，如果再小的话，可能对人的负担就太高了。",
-                "from": "/data/user/xy/runs/-home-xy-xy-skills/20261118-184541-xy-skills-cleanup-focus/xy-goal/quotes/16.md"
+                "status": "确认"
               },
               "directory": "repository-care/xy-cleanup/feature_cards",
               "items": [
@@ -2521,9 +2451,7 @@
               "what": "在决定页前校验实际使用来源、短跑场景和直属代码文件覆盖记录。",
               "why": {
                 "text": "关键约束要写进代码本身，避免只靠文档提醒而误用。",
-                "source": "原话",
-                "quote": "约束尽量写进代码本身，避免文档软约束造成误用。",
-                "from": "rules/xy-repo-rules/SKILL.md@ba80447 第 5 条"
+                "status": "确认"
               },
               "directory": "repository-care/xy-cleanup/usage_coverage_check",
               "items": [

@@ -844,14 +844,14 @@ def _validate_record_features(inputs):
     drafts = [
         feature_id
         for feature_id in to_record
-        if inputs.values[feature_id]["why"]["source"] == "起草"
+        if inputs.values[feature_id]["why"]["status"] == "起草"
         or any(
             item["status"] == "起草" for item in inputs.values[feature_id]["items"]
         )
     ]
     if drafts:
         raise ValueError(
-            "拒绝记录：这些功能的 why.source 或 items.status 仍是 起草："
+            "拒绝记录：这些功能的 why.status 或 items.status 仍是 起草："
             + ", ".join(drafts)
         )
     return RecordSelection(to_record, reask, defer_from_mainline)

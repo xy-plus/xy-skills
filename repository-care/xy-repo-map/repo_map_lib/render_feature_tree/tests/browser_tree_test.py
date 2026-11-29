@@ -38,7 +38,7 @@ def _make_rendered_tree(test_case):
     future = feature(
         "future",
         "group/future",
-        source="起草",
+        status="起草",
         items=[
             {"id": "draft", "text": "待确认的条目。", "status": "起草"},
             {"id": "confirmed", "text": "已确认的条目。", "status": "确认"},
@@ -65,7 +65,7 @@ def _make_rendered_tree(test_case):
             subrepositories=[],
             external_dependencies=["Claude Code", external_name],
             children=[
-                feature("alpha", "alpha", children=[], source="原话", items=[]),
+                feature("alpha", "alpha", children=[], status="确认", items=[]),
                 feature(
                     "group",
                     "group",
@@ -74,24 +74,24 @@ def _make_rendered_tree(test_case):
                             "ready",
                             "group/ready",
                             children=[],
-                            source="原话",
+                            status="确认",
                             items=[],
                         ),
                         feature(
                             "consumer",
                             "group/consumer",
-                            source="确认",
+                            status="确认",
                             children=[],
                             items=[],
                         ),
                         future,
                     ],
-                    source="原话",
+                    status="确认",
                     items=[],
                 ),
-                feature("guide", "guide", children=[], source="原话", items=[]),
+                feature("guide", "guide", children=[], status="确认", items=[]),
             ],
-            source="原话",
+            status="确认",
             items=[],
         ),
     )
@@ -131,10 +131,10 @@ def _make_cycle_rendered_tree(test_case):
                 {"from": "beta", "to": "alpha"},
             ],
             children=[
-                feature("alpha", "alpha", children=[], source="原话", items=[]),
-                feature("beta", "beta", children=[], source="原话", items=[]),
+                feature("alpha", "alpha", children=[], status="确认", items=[]),
+                feature("beta", "beta", children=[], status="确认", items=[]),
             ],
-            source="原话",
+            status="确认",
             items=[],
         ),
     )
@@ -157,7 +157,7 @@ def _make_greedy_layout_rendered_tree(test_case):
                 feature(
                     f"{branch_id}-leaf-{leaf_index}",
                     directory,
-                    source="原话",
+                    status="确认",
                     children=[],
                     items=[],
                 )
@@ -166,7 +166,7 @@ def _make_greedy_layout_rendered_tree(test_case):
             feature(
                 branch_id,
                 branch_id,
-                source="原话",
+                status="确认",
                 children=leaves,
                 items=[],
             )
@@ -177,7 +177,7 @@ def _make_greedy_layout_rendered_tree(test_case):
         make_root_feature(
             "root",
             "",
-            source="原话",
+            status="确认",
             children=children,
             items=[],
             subrepositories=[],
@@ -488,9 +488,9 @@ def _assert_root_rationale(test_case, page, root_feature):
     root_why = page.locator("#page-why")
     test_case.assertEqual(root_why.count(), 1)
     test_case.assertIn(root_feature["why"]["text"], root_why.text_content())
-    test_case.assertEqual(root_why.locator(".source-label").text_content(), "你的原话")
-    test_case.assertIn("用户说过的话。", root_why.text_content())
-    test_case.assertIn("测试契约", root_why.text_content())
+    test_case.assertEqual(root_why.locator(".status-label").text_content(), "你确认过")
+    test_case.assertNotIn("用户说过的话。", root_why.text_content())
+    test_case.assertNotIn("测试契约", root_why.text_content())
 
 
 def _assert_usage_relations(test_case, page, expected):
@@ -531,7 +531,7 @@ def _assert_usage_relations(test_case, page, expected):
     why_row = row("Consumer").locator(".why")
     test_case.assertEqual(why_row.evaluate("element => element.tagName"), "P")
     test_case.assertEqual(why_row.locator("strong").text_content(), "为什么：")
-    test_case.assertEqual(why_row.locator(".source-label").count(), 1)
+    test_case.assertEqual(why_row.locator(".status-label").count(), 1)
 
 
 def _assert_line_summaries(test_case, page, expected):
@@ -628,11 +628,11 @@ def _assert_details(test_case, page, root_feature):
     _row_for_title(test_case, page, "Guide").locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
     test_case.assertEqual(
-        panel.locator(".why-detail-body .source-label").text_content(), "你的原话"
+        panel.locator(".why-detail-body .status-label").text_content(), "你确认过"
     )
-    citation = panel.locator("blockquote")
-    test_case.assertIn("用户说过的话。", citation.inner_text())
-    test_case.assertIn("测试契约", citation.inner_text())
+    test_case.assertEqual(panel.locator("blockquote").count(), 0)
+    test_case.assertNotIn("来源：", panel.inner_text())
+    test_case.assertNotIn("确认来历：", panel.inner_text())
     external = panel.locator(".detail-list").first.locator(".external-use").first
     test_case.assertEqual(external.text_content(), "Claude Code外部")
     test_case.assertEqual(external.evaluate("element => element.tagName"), "SPAN")
@@ -643,16 +643,16 @@ def _assert_details(test_case, page, root_feature):
     _row_for_title(test_case, page, "Consumer").locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
     test_case.assertEqual(
-        panel.locator(".why-detail-body .source-label").text_content(), "你确认过"
+        panel.locator(".why-detail-body .status-label").text_content(), "你确认过"
     )
-    test_case.assertIn("本次回答", panel.inner_text())
+    test_case.assertNotIn("本次回答", panel.inner_text())
     test_case.assertEqual(panel.locator("blockquote").count(), 0)
 
     future = _row_for_title(test_case, page, "Future")
     future.locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
     test_case.assertEqual(
-        panel.locator(".why-detail-body .source-label").text_content(),
+        panel.locator(".why-detail-body .status-label").text_content(),
         "AI 起草 · 等你拍板",
     )
     test_case.assertNotIn("来源：", panel.inner_text())
@@ -663,7 +663,7 @@ def _assert_details(test_case, page, root_feature):
         ["待确认的条目。", "已确认的条目。"],
     )
     test_case.assertEqual(
-        items.locator(".source-label.draft").all_inner_texts(), ["等你拍板"]
+        items.locator(".status-label.draft").all_inner_texts(), ["等你拍板"]
     )
 
 

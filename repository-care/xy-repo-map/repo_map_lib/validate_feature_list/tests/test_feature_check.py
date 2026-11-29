@@ -70,6 +70,31 @@ class FeatureCheckBase(unittest.TestCase):
 
 
 class FeatureCheckTest(FeatureCheckBase):
+    def test_accepts_why_with_only_text_and_status(self):
+        root = empty_root_feature()
+        root["why"] = {"text": "供校验的理由。", "status": "确认"}
+        self.set_features(root)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_rejects_legacy_why_fields(self):
+        root = empty_root_feature()
+        root["why"] = {
+            "text": "供校验的理由。",
+            "source": "确认",
+            "quote": "",
+            "from": "本次回答",
+        }
+        self.set_features(root)
+
+        result = self.check()
+        output = result.stdout + result.stderr
+
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("why 有多余键", output)
+
     def test_used_by_repositories_is_optional_on_the_root(self):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -123,7 +148,7 @@ class FeatureCheckTest(FeatureCheckBase):
             subrepositories=[],
             external_dependencies=[],
             children=[],
-            source="原话",
+            status="确认",
             items=[],
         )
         child["used_by_repositories"] = []
@@ -133,7 +158,7 @@ class FeatureCheckTest(FeatureCheckBase):
             children=[child],
             subrepositories=[],
             external_dependencies=[],
-            source="原话",
+            status="确认",
             items=[],
         )
         root["legacy"] = "旧字段"
@@ -169,7 +194,7 @@ class FeatureCheckTest(FeatureCheckBase):
                     subrepositories=subrepositories,
                     external_dependencies=[],
                     children=[],
-                    source="原话",
+                    status="确认",
                     items=[],
                 )
                 self.set_features(root)
@@ -205,7 +230,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["sub"],
                 external_dependencies=[],
                 children=[],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -226,7 +251,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["quant-deep"],
                 external_dependencies=[],
                 children=[],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -278,7 +303,7 @@ class FeatureCheckTest(FeatureCheckBase):
                         subrepositories=[],
                         external_dependencies=external_dependencies,
                         children=[],
-                        source="原话",
+                        status="确认",
                         items=[],
                     )
                 )
@@ -297,8 +322,8 @@ class FeatureCheckTest(FeatureCheckBase):
             "",
             subrepositories=[],
             external_dependencies=["Unused", "pkg"],
-            children=[feature("package", "pkg", children=[], source="原话", items=[])],
-            source="原话",
+            children=[feature("package", "pkg", children=[], status="确认", items=[])],
+            status="确认",
             items=[],
         )
         self.set_features(root)
@@ -321,7 +346,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["tracked", "ordinary", "visible"],
                 external_dependencies=[],
                 children=[],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -345,7 +370,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["linked"],
                 external_dependencies=[],
                 children=[],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -374,7 +399,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.write(
             "repo-map/features.json",
             '{"id":"root","id":"other","title":"示例","what":"说明",'
-            '"why":{"text":"理由","source":"起草","quote":"","from":""},'
+            '"why":{"text":"理由","status":"起草"},'
             '"directory":"","subrepositories":[],"external_dependencies":[],'
             '"children":[],"items":[]}',
         )
@@ -420,7 +445,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("功能 root 缺少键 items", result.stdout + result.stderr)
 
         self.write("pkg/item.py", "value = 1\n")
-        child = feature("child", "pkg", items=[], children=[], source="原话")
+        child = feature("child", "pkg", items=[], children=[], status="确认")
         del child["items"]
         root = make_root_feature(
             "root",
@@ -429,7 +454,7 @@ class FeatureCheckTest(FeatureCheckBase):
             external_dependencies=[],
             children=[child],
             items=[],
-            source="原话",
+            status="确认",
         )
         self.set_features(root)
         result = self.check()
@@ -445,7 +470,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 external_dependencies=[],
                 items=items,
                 children=[],
-                source="原话",
+                status="确认",
             )
         )
         result = self.check()
@@ -528,7 +553,7 @@ class FeatureCheckTest(FeatureCheckBase):
             external_dependencies=[],
             items=[{"id": "core", "text": "输出正确结果。", "status": "待定"}],
             children=[],
-            source="原话",
+            status="确认",
         )
         self.set_features(root)
         result = self.check()
@@ -545,9 +570,9 @@ class FeatureCheckTest(FeatureCheckBase):
             external_dependencies=[],
             items=[item],
             children=[
-                feature("child", "pkg", items=[item], children=[], source="原话")
+                feature("child", "pkg", items=[item], children=[], status="确认")
             ],
-            source="原话",
+            status="确认",
         )
         self.set_features(root)
         result = self.check()
@@ -560,7 +585,7 @@ class FeatureCheckTest(FeatureCheckBase):
             subrepositories=[],
             external_dependencies=[],
             children=[],
-            source="原话",
+            status="确认",
             items=[],
         )
         self.set_features(root)
@@ -573,10 +598,10 @@ class FeatureCheckTest(FeatureCheckBase):
             subrepositories=[],
             external_dependencies=[],
             children=[
-                feature("same", "pkg", children=[], source="原话", items=[]),
-                feature("same", "other", children=[], source="原话", items=[]),
+                feature("same", "pkg", children=[], status="确认", items=[]),
+                feature("same", "other", children=[], status="确认", items=[]),
             ],
-            source="原话",
+            status="确认",
             items=[],
         )
         self.write("pkg/item.py", "value = 1\n")
@@ -586,16 +611,16 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("same", result.stdout + result.stderr)
 
-    def test_accepts_only_valid_why_source_combinations(self):
-        for source in ("原话", "确认", "起草"):
-            with self.subTest(source=source):
+    def test_accepts_only_valid_why_statuses(self):
+        for status in ("确认", "起草"):
+            with self.subTest(status=status):
                 self.set_features(
                     make_root_feature(
                         "root",
                         "",
                         subrepositories=[],
                         external_dependencies=[],
-                        source=source,
+                        status=status,
                         children=[],
                         items=[],
                     )
@@ -604,61 +629,17 @@ class FeatureCheckTest(FeatureCheckBase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout, "功能清单检查通过\n")
 
-    def test_rejects_invalid_why_source_combinations(self):
-        invalid = [
-            ("原话", "", "契约", "why（原话）必须有非空 quote 和 from"),
-            ("原话", "逐字引文", "", "why（原话）必须有非空 quote 和 from"),
-            (
-                "确认",
-                "不允许的引文",
-                "本次回答",
-                "why（确认）必须使用空 quote 和非空 from",
-            ),
-            ("确认", "", "", "why（确认）必须使用空 quote 和非空 from"),
-            ("起草", "不允许的引文", "", "why（起草）必须使用空 quote 和空 from"),
-            ("未知", "", "", "why.source 只能是 原话、确认、起草"),
-        ]
-        for source, quote, origin, expected in invalid:
-            with self.subTest(source=source, quote=quote, origin=origin):
+    def test_rejects_invalid_why_statuses(self):
+        for status in ("原话", "草稿", "", None, 1):
+            with self.subTest(status=status):
                 root = empty_root_feature()
-                root["why"].update(source=source, quote=quote, **{"from": origin})
+                root["why"]["status"] = status
                 self.set_features(root)
                 result = self.check()
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode, 1, output)
-                self.assertIn(f"根功能的 {expected}", output)
+                self.assertIn("why.status 只能是 确认、起草", output)
                 self.assertNotIn("Traceback", output)
-
-    def test_answers_json_references_use_json_answer_keys(self):
-        cases = (
-            ("/run/decisions/answers.json#answers.L7", True),
-            ("/run/decisions/answers.json#answers.P1,answers.P7", True),
-            ("/run/decisions/answers.json#answers.L7（说明）", True),
-            ("用户原话.md 第 7 行", True),
-            ("/run/decisions/answers.json L7", False),
-            ("/run/decisions/answers.json#L7", False),
-        )
-        for origin, valid in cases:
-            with self.subTest(origin=origin):
-                root = make_root_feature(
-                    "root",
-                    "",
-                    subrepositories=[],
-                    external_dependencies=[],
-                    source="确认",
-                    children=[],
-                    items=[],
-                )
-                root["why"]["from"] = origin
-                self.set_features(root)
-                result = self.check()
-                output = result.stdout + result.stderr
-                if valid:
-                    self.assertEqual(result.returncode, 0, output)
-                else:
-                    self.assertEqual(result.returncode, 1, output)
-                    self.assertIn("root", output)
-                    self.assertIn("answers.json", output)
 
     def test_requires_the_root_to_cover_the_repository(self):
         self.set_features(
@@ -668,7 +649,7 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -684,9 +665,9 @@ class FeatureCheckTest(FeatureCheckBase):
             subrepositories=[],
             external_dependencies=[],
             children=[
-                feature("package", None, children=[], source="原话", items=[]),
+                feature("package", None, children=[], status="确认", items=[]),
             ],
-            source="原话",
+            status="确认",
             items=[],
         )
         self.set_features(root)
@@ -719,9 +700,9 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature("package", 7, children=[], source="原话", items=[]),
+                    feature("package", 7, children=[], status="确认", items=[]),
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -751,10 +732,10 @@ class FeatureCheckTest(FeatureCheckBase):
                     external_dependencies=[],
                     children=[
                         feature(
-                            "package", directory, children=[], source="原话", items=[]
+                            "package", directory, children=[], status="确认", items=[]
                         ),
                     ],
-                    source="原话",
+                    status="确认",
                     items=[],
                 )
                 self.set_features(root)
@@ -774,10 +755,10 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature("first", "pkg", children=[], source="原话", items=[]),
-                    feature("second", "pkg", children=[], source="原话", items=[]),
+                    feature("first", "pkg", children=[], status="确认", items=[]),
+                    feature("second", "pkg", children=[], status="确认", items=[]),
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -802,9 +783,9 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature("package", "pkg", children=[], source="原话", items=[]),
+                    feature("package", "pkg", children=[], status="确认", items=[]),
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )
@@ -832,14 +813,14 @@ class FeatureCheckTest(FeatureCheckBase):
                     "pkg",
                     children=[
                         feature(
-                            "outside", "other", children=[], source="原话", items=[]
+                            "outside", "other", children=[], status="确认", items=[]
                         )
                     ],
-                    source="原话",
+                    status="确认",
                     items=[],
                 ),
             ],
-            source="原话",
+            status="确认",
             items=[],
         )
         self.set_features(root)
@@ -867,14 +848,14 @@ class FeatureCheckTest(FeatureCheckBase):
                     "parent",
                     "a",
                     children=[
-                        feature("child", "a/b/c", children=[], source="原话", items=[])
+                        feature("child", "a/b/c", children=[], status="确认", items=[])
                     ],
-                    source="原话",
+                    status="确认",
                     items=[],
                 ),
-                feature("middle", "a/b", children=[], source="原话", items=[]),
+                feature("middle", "a/b", children=[], status="确认", items=[]),
             ],
-            source="原话",
+            status="确认",
             items=[],
         )
         self.set_features(root)
@@ -906,15 +887,15 @@ class FeatureCheckTest(FeatureCheckBase):
                                 "module",
                                 "pkg/src/module",
                                 children=[],
-                                source="原话",
+                                status="确认",
                                 items=[],
                             )
                         ],
-                        source="原话",
+                        status="确认",
                         items=[],
                     ),
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             )
         )

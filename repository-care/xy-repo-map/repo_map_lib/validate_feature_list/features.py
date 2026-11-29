@@ -17,12 +17,9 @@ ROOT_REQUIRED_KEYS = {
     "existing_cycle_imports",
 }
 ROOT_OPTIONAL_KEYS = {"used_by_repositories"}
-WHY_KEYS = {"text", "source", "quote", "from"}
+WHY_KEYS = {"text", "status"}
 ITEM_KEYS = {"id", "text", "status"}
 FEATURE_ID = re.compile(r"^[a-z][a-z0-9-]*$")
-ANSWERS_JSON_REF = re.compile(
-    r"^.+/answers\.json#answers\.[A-Za-z0-9_-]+(?:,answers\.[A-Za-z0-9_-]+)*(?:（[^（）]*）)?$"
-)
 
 
 def feature_chain(feature_id, features):
@@ -171,41 +168,8 @@ def _validate_why(value, why, label, errors):
         errors.append(f"{label}的 why 有多余键 {key}")
     if not _nonempty_text(why.get("text")):
         errors.append(f"{label}的 why.text 必须是非空字符串")
-    _validate_why_source(why, label, errors)
-    _validate_why_reference(value, why, label, errors)
-
-
-def _validate_why_source(why, label, errors):
-    source = why.get("source")
-    if source not in ("原话", "确认", "起草"):
-        errors.append(f"{label}的 why.source 只能是 原话、确认、起草")
-    elif source == "原话":
-        _validate_quote_origin(why, label, errors)
-    elif source == "确认":
-        if why.get("quote") != "" or not _nonempty_text(why.get("from")):
-            errors.append(f"{label}的 why（确认）必须使用空 quote 和非空 from")
-    elif why.get("quote") != "" or why.get("from") != "":
-        errors.append(f"{label}的 why（起草）必须使用空 quote 和空 from")
-
-
-def _validate_quote_origin(why, label, errors):
-    if not _nonempty_text(why.get("quote")) or not _nonempty_text(why.get("from")):
-        errors.append(f"{label}的 why（原话）必须有非空 quote 和 from")
-
-
-def _validate_why_reference(value, why, label, errors):
-    for key in ("quote", "from"):
-        if key in why and not isinstance(why[key], str):
-            errors.append(f"{label}的 why.{key} 必须是字符串")
-    origin = why.get("from")
-    if (
-        isinstance(origin, str)
-        and "answers.json" in origin
-        and not ANSWERS_JSON_REF.fullmatch(origin)
-    ):
-        errors.append(
-            f"功能 {value.get('id')} 的 why.from 中 answers.json 必须引用 JSON 回答键：{origin!r}"
-        )
+    if why.get("status") not in ("确认", "起草"):
+        errors.append(f"{label}的 why.status 只能是 确认、起草")
 
 
 def _validate_feature_paths(value, parent, current, label, errors):

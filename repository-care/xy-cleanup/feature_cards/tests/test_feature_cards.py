@@ -443,9 +443,7 @@ class FeatureCardsTest(unittest.TestCase):
         document = json.loads(manifest.read_text(encoding="utf-8"))
         document["children"][0]["why"] = {
             "text": "alpha 让用户更快完成工作。",
-            "source": "起草",
-            "quote": "",
-            "from": "",
+            "status": "起草",
         }
         manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
         self._commit_repository("改写 alpha 理由")
@@ -477,9 +475,7 @@ class FeatureCardsTest(unittest.TestCase):
         alpha = document["children"][0]
         alpha["why"] = {
             "text": "让 alpha 易于使用。",
-            "source": "起草",
-            "quote": "",
-            "from": "",
+            "status": "起草",
         }
         alpha["items"] = [
             {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"},
@@ -534,9 +530,7 @@ class FeatureCardsTest(unittest.TestCase):
         alpha = document["children"][0]
         alpha["why"] = {
             "text": "让 alpha 有用。",
-            "source": "起草",
-            "quote": "",
-            "from": "",
+            "status": "起草",
         }
         alpha["items"] = [
             {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"}
@@ -790,9 +784,7 @@ class FeatureCardsTest(unittest.TestCase):
                 "what": "提供 Alpha 子功能。",
                 "why": {
                     "text": "让 Alpha 子功能容易使用。",
-                    "source": "原话",
-                    "quote": "用户需要 Alpha 子功能。",
-                    "from": "测试契约",
+                    "status": "确认",
                 },
                 "directory": "alpha/child",
                 "items": [

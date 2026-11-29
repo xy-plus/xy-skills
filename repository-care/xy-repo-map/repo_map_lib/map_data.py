@@ -399,7 +399,7 @@ def _assemble_features(
         directory = value["directory"]
         directory_name = repository_name if directory == "" else Path(directory).name
         markers = []
-        if value["why"]["source"] == "起草" or any(
+        if value["why"]["status"] == "起草" or any(
             item["status"] == "起草" for item in value["items"]
         ):
             markers.append("等你拍板")

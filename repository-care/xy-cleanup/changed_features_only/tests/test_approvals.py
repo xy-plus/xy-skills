@@ -747,6 +747,20 @@ class ApprovalPlanTest(unittest.TestCase):
             old_option.returncode, 2, old_option.stdout + old_option.stderr
         )
 
+    def test_record_rejects_a_draft_why_status(self):
+        path = self.repository / "repo-map" / "features.json"
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["children"][0]["why"]["status"] = "起草"
+        path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self.commit_changes("起草 alpha 理由")
+
+        result = self.record(("alpha",))
+
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("why.status", output)
+        self.assertIn("仍是 起草", output)
+
     def test_scope_arguments_reject_duplicates_unknown_and_mixed_all(self):
         cases = (
             (("alpha", "alpha"), "重复"),

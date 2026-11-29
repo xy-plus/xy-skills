@@ -37,7 +37,7 @@ class MapFixtureTest(unittest.TestCase):
                 "feature_id",
                 "directory",
                 "children",
-                "source",
+                "status",
                 "items",
                 "subrepositories",
                 "external_dependencies",
@@ -46,7 +46,7 @@ class MapFixtureTest(unittest.TestCase):
         )
         for name in (
             "children",
-            "source",
+            "status",
             "items",
             "subrepositories",
             "external_dependencies",
@@ -68,7 +68,7 @@ class MapFixtureTest(unittest.TestCase):
             self.fail("root_feature should accept existing_cycle_imports")
         required = {
             "children": [],
-            "source": "原话",
+            "status": "确认",
             "items": [],
             "subrepositories": [],
             "external_dependencies": [],
@@ -88,14 +88,14 @@ class MapFixtureTest(unittest.TestCase):
         child = map_fixture.feature(
             "child",
             "child",
-            source="原话",
+            status="确认",
             children=[],
             items=map_fixture.MISSING,
         )
         root = map_fixture.root_feature(
             "root",
             "",
-            source="原话",
+            status="确认",
             children=[child],
             items=[],
             subrepositories=map_fixture.MISSING,

@@ -204,10 +204,10 @@ def _reason_detail_lines(feature, previous_feature, *, unapproved):
     lines = []
     why = feature["why"]
     why_text = why["text"]
-    if why["source"] == "起草":
+    if why["status"] == "起草":
         why_text += "（起草，等你拍板）"
     lines.append(f"为什么\t{why_text}")
-    if not unapproved and why["source"] == "起草":
+    if not unapproved and why["status"] == "起草":
         previous_why = previous_feature.get("why") if previous_feature else None
         if isinstance(previous_why, dict) and previous_why.get("text") != why["text"]:
             lines.append(f"原来\t{previous_why['text']}")
@@ -319,7 +319,7 @@ def _detail_card_lines(card):
 
 def _details_title(feature, card, *, unapproved, draft_items):
     title_parts = [
-        "理由（等你拍板）" if feature["why"]["source"] == "起草" else "理由"
+        "理由（等你拍板）" if feature["why"]["status"] == "起草" else "理由"
     ]
     if not unapproved and card["changed"]:
         title_parts.append(f"变了什么 {len(card['changed'])} 条")

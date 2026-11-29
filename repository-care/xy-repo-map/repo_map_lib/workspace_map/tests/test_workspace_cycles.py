@@ -25,7 +25,7 @@ class WorkspaceCycleTest(unittest.TestCase):
         root = json.loads(manifest.read_text(encoding="utf-8"))
         root["children"][0].update(directory="lib/part", items=[], children=[])
         root["children"].append(
-            feature("peer", "lib/peer", source="原话", children=[], items=[])
+            feature("peer", "lib/peer", status="确认", children=[], items=[])
         )
         root["existing_cycle_imports"] = [
             {"from": "part", "to": "peer"},

@@ -34,7 +34,7 @@ class RenderTest(unittest.TestCase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature("alpha", "alpha", children=[], source="原话", items=[]),
+                    feature("alpha", "alpha", children=[], status="确认", items=[]),
                     feature(
                         "branch",
                         "branch",
@@ -43,13 +43,13 @@ class RenderTest(unittest.TestCase):
                                 "approved",
                                 "branch/approved",
                                 children=[],
-                                source="原话",
+                                status="确认",
                                 items=[],
                             ),
                             feature(
                                 "future",
                                 "branch/future",
-                                source="起草",
+                                status="起草",
                                 items=[
                                     {
                                         "id": "draft-item",
@@ -60,11 +60,11 @@ class RenderTest(unittest.TestCase):
                                 children=[],
                             ),
                         ],
-                        source="原话",
+                        status="确认",
                         items=[],
                     ),
                 ],
-                source="原话",
+                status="确认",
                 items=[],
             ),
         )
@@ -106,6 +106,10 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("还没实现", page)
         self.assertNotIn("没归到功能的代码或测试", page)
         self.assertNotRegex(page, r"等你拍板\s+\d+")
+        self.assertIn("你确认过", page)
+        self.assertIn("AI 起草 · 等你拍板", page)
+        self.assertNotIn("原话：", page)
+        self.assertNotIn("出处：", page)
 
     def test_render_does_not_write_a_page_when_the_feature_list_is_invalid(self):
         feature_path = self.repository / "repo-map" / "features.json"

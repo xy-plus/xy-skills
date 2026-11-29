@@ -30,21 +30,12 @@ sys.path.insert(0, str(LIBRARY))
 from repo_map_lib.map_data import build_map as build_repository_map  # noqa: E402
 
 
-def feature(feature_id, directory, *, children, source, items):
+def feature(feature_id, directory, *, children, status, items):
     result = {
         "id": feature_id,
         "title": feature_id.title(),
         "what": f"提供 {feature_id} 功能。",
-        "why": {
-            "text": "让功能容易使用。",
-            "source": source,
-            "quote": "用户说过的话。" if source == "原话" else "",
-            "from": "测试契约"
-            if source == "原话"
-            else "本次回答"
-            if source == "确认"
-            else "",
-        },
+        "why": {"text": "让功能容易使用。", "status": status},
         "directory": directory,
         "children": children,
     }
@@ -58,7 +49,7 @@ def root_feature(  # noqa: PLR0913 -- expose every required root field as a keyw
     directory,
     *,
     children,
-    source,
+    status,
     items,
     subrepositories,
     external_dependencies,
@@ -69,7 +60,7 @@ def root_feature(  # noqa: PLR0913 -- expose every required root field as a keyw
         feature_id,
         directory,
         children=children,
-        source=source,
+        status=status,
         items=items,
     )
     if subrepositories is not MISSING:
@@ -87,7 +78,7 @@ def empty_root_feature():
         "root",
         "",
         children=[],
-        source="原话",
+        status="确认",
         items=[],
         subrepositories=[],
         external_dependencies=[],
@@ -112,12 +103,12 @@ def make_cleanup_repo(test_case):
         root_feature(
             "root",
             "",
-            source="原话",
+            status="确认",
             children=[
                 feature(
                     "alpha",
                     "alpha",
-                    source="原话",
+                    status="确认",
                     children=[],
                     items=[
                         {
@@ -130,7 +121,7 @@ def make_cleanup_repo(test_case):
                 feature(
                     "beta",
                     "beta",
-                    source="原话",
+                    status="确认",
                     children=[],
                     items=[
                         {
@@ -185,9 +176,9 @@ def make_workspace(test_case, a_dependencies, b_dependencies):
             root_feature(
                 "root",
                 "",
-                source="原话",
+                status="确认",
                 children=[
-                    feature("part", "lib", source="原话", children=[], items=[]),
+                    feature("part", "lib", status="确认", children=[], items=[]),
                 ],
                 items=[],
                 subrepositories=[],
@@ -204,7 +195,7 @@ def make_workspace(test_case, a_dependencies, b_dependencies):
         root_feature(
             "root",
             "",
-            source="原话",
+            status="确认",
             children=[],
             items=[],
             subrepositories=["sub-a", "sub-b"],
