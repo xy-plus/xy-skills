@@ -145,15 +145,14 @@ class CheckFileSizeTests(unittest.TestCase):
         self.assert_violation(result, "large.bin", 100_001, "理由")
 
     def test_rejects_invalid_allowlist_json(self) -> None:
-        content = b"{"
-        repository = self.create_repository({}, content)
+        repository = self.create_repository({}, b"{")
 
         result = self.run_checker(repository)
 
         self.assert_violation(
             result,
             "large-file-allowlist.json",
-            len(content),
+            1,
             "JSON",
         )
 
