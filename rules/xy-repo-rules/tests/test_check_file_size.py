@@ -1,0 +1,348 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+REPOSITORY = Path(__file__).resolve().parents[3]
+CHECKER = REPOSITORY / "rules" / "xy-repo-rules" / "check_file_size.py"
+ALLOWLIST_REASON = "用于测试的批准理由"
+
+
+class CheckFileSizeTests(unittest.TestCase):
+    def create_repository(
+        self,
+        file_sizes: dict[str, int],
+        allowlist_content: str | bytes | None = None,
+    ) -> Path:
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        repository = Path(temporary_directory.name)
+
+        subprocess.run(
+            ["git", "-C", str(repository), "init", "--quiet"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repository), "config", "user.name", "File Size Tests"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repository),
+                "config",
+                "user.email",
+                "file-size-tests@example.invalid",
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+        for path, size in file_sizes.items():
+            target = repository / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"x" * size)
+
+        if allowlist_content is not None:
+            content = (
+                allowlist_content.encode("utf-8")
+                if isinstance(allowlist_content, str)
+                else allowlist_content
+            )
+            (repository / "large-file-allowlist.json").write_bytes(content)
+
+        if not file_sizes and allowlist_content is None:
+            (repository / "seed.txt").write_bytes(b"")
+
+        subprocess.run(
+            ["git", "-C", str(repository), "add", "--all"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repository), "commit", "--quiet", "-m", "初始状态"],
+            check=True,
+            capture_output=True,
+        )
+        return repository
+
+    def run_checker(self, repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(CHECKER), *arguments, "--repo", str(repository)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def assert_violation(
+        self,
+        result: subprocess.CompletedProcess[str],
+        path: str,
+        byte_count: int,
+        reason: str,
+    ) -> None:
+        diagnostic = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, diagnostic)
+        self.assertIn(path, diagnostic)
+        self.assertIn(f"{byte_count} 字节", diagnostic)
+        self.assertIn(reason, diagnostic)
+
+    def assert_passes(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_rejects_unallowlisted_blob_over_limit(self) -> None:
+        repository = self.create_repository({"large.bin": 100_001})
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 100_001, "白名单")
+
+    def test_rejects_allowlisted_blob_over_cap(self) -> None:
+        repository = self.create_repository(
+            {"large.bin": 400_001},
+            json.dumps({"large.bin": ALLOWLIST_REASON}, ensure_ascii=False),
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 400_001, "400,000")
+
+    def test_rejects_allowlist_path_missing_from_index(self) -> None:
+        repository = self.create_repository(
+            {"small.bin": 1},
+            json.dumps({"removed.bin": ALLOWLIST_REASON}, ensure_ascii=False),
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "removed.bin", 0, "index")
+
+    def test_rejects_allowlisted_blob_at_limit(self) -> None:
+        repository = self.create_repository(
+            {"ordinary.bin": 100_000},
+            json.dumps({"ordinary.bin": ALLOWLIST_REASON}, ensure_ascii=False),
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "ordinary.bin", 100_000, "不再需要")
+
+    def test_rejects_blank_allowlist_reason(self) -> None:
+        repository = self.create_repository(
+            {"large.bin": 100_001},
+            json.dumps({"large.bin": " \t\n"}),
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 100_001, "理由")
+
+    def test_rejects_invalid_allowlist_json(self) -> None:
+        content = b"{"
+        repository = self.create_repository({}, content)
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(
+            result,
+            "large-file-allowlist.json",
+            len(content),
+            "JSON",
+        )
+
+    def test_rejects_allowlist_top_level_that_is_not_object(self) -> None:
+        content = b"[]"
+        repository = self.create_repository({}, content)
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(
+            result,
+            "large-file-allowlist.json",
+            len(content),
+            "对象",
+        )
+
+    def test_rejects_non_string_allowlist_reason(self) -> None:
+        allowlist = json.dumps({"large.bin": 3})
+        repository = self.create_repository({"large.bin": 100_001}, allowlist)
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 100_001, "字符串")
+
+    def test_rejects_duplicate_allowlist_keys(self) -> None:
+        allowlist = '{"large.bin":"理由一","large.bin":"理由二"}'
+        repository = self.create_repository({"large.bin": 100_001}, allowlist)
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 100_001, "重复")
+
+    def test_accepts_blob_at_limit(self) -> None:
+        repository = self.create_repository({"ordinary.bin": 100_000})
+
+        result = self.run_checker(repository)
+
+        self.assert_passes(result)
+
+    def test_accepts_allowlisted_blob_at_cap(self) -> None:
+        repository = self.create_repository(
+            {"large.bin": 400_000},
+            json.dumps({"large.bin": ALLOWLIST_REASON}, ensure_ascii=False),
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_passes(result)
+
+    def test_rejects_staged_uncommitted_large_blob(self) -> None:
+        repository = self.create_repository({"pending.bin": 1})
+        target = repository / "pending.bin"
+        target.write_bytes(b"x" * 100_001)
+        subprocess.run(
+            ["git", "-C", str(repository), "add", "--", "pending.bin"],
+            check=True,
+            capture_output=True,
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "pending.bin", 100_001, "白名单")
+
+    def test_checks_path_with_spaces_and_chinese_characters(self) -> None:
+        path = "含空格 中文/文件.bin"
+        repository = self.create_repository({path: 100_001})
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, path, 100_001, "白名单")
+
+    def test_skips_gitlink_entry(self) -> None:
+        repository = self.create_repository({})
+        nested_repository = repository / "module"
+        nested_repository.mkdir()
+        subprocess.run(
+            ["git", "-C", str(nested_repository), "init", "--quiet"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(nested_repository), "config", "user.name", "Nested Tests"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(nested_repository),
+                "config",
+                "user.email",
+                "nested-tests@example.invalid",
+            ],
+            check=True,
+            capture_output=True,
+        )
+        (nested_repository / "large.bin").write_bytes(b"x" * 500_000)
+        subprocess.run(
+            ["git", "-C", str(nested_repository), "add", "--all"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(nested_repository), "commit", "--quiet", "-m", "nested"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(repository), "add", "--", "module"],
+            check=True,
+            capture_output=True,
+        )
+        indexed_entries = subprocess.run(
+            ["git", "-C", str(repository), "ls-files", "-s"],
+            check=True,
+            capture_output=True,
+        )
+        self.assertIn(b"160000", indexed_entries.stdout)
+
+        result = self.run_checker(repository)
+
+        self.assert_passes(result)
+
+    def test_ignores_unstaged_allowlist_file(self) -> None:
+        repository = self.create_repository({"large.bin": 100_001})
+        (repository / "large-file-allowlist.json").write_text(
+            json.dumps({"large.bin": ALLOWLIST_REASON}),
+            encoding="utf-8",
+        )
+
+        result = self.run_checker(repository)
+
+        self.assert_violation(result, "large.bin", 100_001, "白名单")
+
+    def test_reads_staged_allowlist_version(self) -> None:
+        repository = self.create_repository(
+            {"large.bin": 100_001},
+            json.dumps({"large.bin": ALLOWLIST_REASON}),
+        )
+        (repository / "large-file-allowlist.json").write_text("不是 JSON", encoding="utf-8")
+
+        result = self.run_checker(repository)
+
+        self.assert_passes(result)
+
+    def test_rejects_relative_repository_path(self) -> None:
+        repository = self.create_repository({})
+
+        result = subprocess.run(
+            [sys.executable, str(CHECKER), "--repo", "relative/path"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        diagnostic = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 2, diagnostic)
+        self.assertIn("绝对", diagnostic)
+
+    def test_rejects_repository_subdirectory(self) -> None:
+        repository = self.create_repository({"file.txt": 1})
+        subdirectory = repository / "nested"
+        subdirectory.mkdir()
+
+        result = self.run_checker(subdirectory)
+
+        diagnostic = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 2, diagnostic)
+        self.assertIn("仓库根", diagnostic)
+
+    def test_requires_repository_argument(self) -> None:
+        self.create_repository({})
+
+        result = subprocess.run(
+            [sys.executable, str(CHECKER)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        diagnostic = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 2, diagnostic)
+        self.assertIn("--repo", diagnostic)
+
+    def test_xy_skills_repository_passes_its_own_size_check(self) -> None:
+        result = self.run_checker(REPOSITORY)
+
+        self.assert_passes(result)
+
+
+if __name__ == "__main__":
+    unittest.main()
