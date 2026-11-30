@@ -593,11 +593,23 @@ def _run_git(repository, *arguments):
     return subprocess.run(
         ["git", "-C", str(repository), *arguments],
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
+        text=False,
         check=False,
     )
+
+
+def _decode_git_output(content, commit, path):
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError as error:
+        invalid_bytes = content[error.start:error.end]
+        raise ValueError(
+            f"{commit}:{path} 含无效 UTF-8 字节 {invalid_bytes!r}"
+        ) from error
+
+
+def _git_error(result, commit, path):
+    return _decode_git_output(result.stderr, commit, path).strip()
 
 
 def feature_map_paths_at_commit(repository, commit):
@@ -613,8 +625,14 @@ def feature_map_paths_at_commit(repository, commit):
         FEATURE_DIRECTORY_PATH,
     )
     if result.returncode:
-        raise ValueError(result.stderr.strip() or f"无法读取提交 {commit}")
-    return [path for path in result.stdout.split("\0") if path]
+        detail = _git_error(result, commit, FEATURE_DIRECTORY_PATH)
+        raise ValueError(detail or f"无法读取提交 {commit}")
+    listing = _decode_git_output(
+        result.stdout,
+        commit,
+        f"{FEATURE_DIRECTORY_PATH}/ 路径列表",
+    )
+    return [path for path in listing.split("\0") if path]
 
 
 def feature_map_path_is_feature_file(path):
@@ -646,10 +664,12 @@ def load_features_at_commit(repository, commit):
                 raise ValueError(f"{commit} 中的功能路径 {path} 必须是直接的 .json 文件")
             result = _run_git(repository, "show", f"{commit}:{path}")
             if result.returncode:
-                raise ValueError(result.stderr.strip() or f"无法读取 {commit}:{path}")
+                detail = _git_error(result, commit, path)
+                raise ValueError(detail or f"无法读取 {commit}:{path}")
+            content = _decode_git_output(result.stdout, commit, path)
             try:
                 documents[name] = json.loads(
-                    result.stdout,
+                    content,
                     object_pairs_hook=object_without_duplicate_keys,
                 )
             except (UnicodeError, ValueError) as error:
@@ -662,10 +682,12 @@ def load_features_at_commit(repository, commit):
 
     result = _run_git(repository, "show", f"{commit}:{LEGACY_FEATURE_MAP_PATH}")
     if result.returncode:
-        raise ValueError(f"{commit} 中没有功能图：{result.stderr.strip()}")
+        detail = _git_error(result, commit, LEGACY_FEATURE_MAP_PATH)
+        raise ValueError(f"{commit} 中没有功能图：{detail}")
+    content = _decode_git_output(result.stdout, commit, LEGACY_FEATURE_MAP_PATH)
     try:
         document = json.loads(
-            result.stdout,
+            content,
             object_pairs_hook=object_without_duplicate_keys,
         )
     except (UnicodeError, ValueError) as error:

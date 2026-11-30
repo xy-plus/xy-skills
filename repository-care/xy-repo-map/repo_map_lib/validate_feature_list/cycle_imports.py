@@ -2,6 +2,7 @@
 
 from .features import (
     _run_git,
+    _decode_git_output,
     feature_map_exists_at_commit,
     feature_map_path_is_feature_file,
     features_by_id,
@@ -15,8 +16,13 @@ MISSING = object()
 def _git(repository, *arguments):
     result = _run_git(repository, *arguments)
     if result.returncode:
-        raise ValueError(result.stderr.strip() or "Git 命令失败")
-    return result.stdout
+        detail = _decode_git_output(
+            result.stderr,
+            arguments[-1],
+            "Git 错误输出",
+        ).strip()
+        raise ValueError(detail or "Git 命令失败")
+    return _decode_git_output(result.stdout, arguments[-1], "Git 输出")
 
 
 def _feature_map(repository, commit):

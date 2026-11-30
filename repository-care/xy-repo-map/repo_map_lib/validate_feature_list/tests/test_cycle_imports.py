@@ -14,6 +14,7 @@ from map_fixture import initialize_git_repository, run_git, write_feature_map  #
 from repo_map_lib.validate_feature_list.cycle_imports import (  # noqa: E402
     cycle_registry_change_errors,
 )
+from repo_map_lib.validate_feature_list.features import load_features_at_commit  # noqa: E402
 
 
 MISSING = object()
@@ -101,6 +102,18 @@ class CycleRegistryChangeTest(unittest.TestCase):
 
         self.assertEqual(len(errors), 1)
         self.assertIn("beta → alpha", errors[0])
+
+    def test_rejects_invalid_utf8_in_a_legacy_feature_map(self):
+        path = self.repository / "repo-map" / "features.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'{"id":"root","title":"\xff"}\n')
+        commit = self.commit("损坏的旧格式功能图")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            rf"{commit}.*repo-map/features\.json.*UTF-8",
+        ):
+            load_features_at_commit(self.repository, commit)
 
     def test_maps_renamed_ids_to_base_features_by_directory(self):
         self.write_map(

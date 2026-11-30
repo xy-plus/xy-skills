@@ -530,20 +530,23 @@ class RecordSelection:
     mainline_deferred: list
 
 
-def _selected_registration_changes(inputs, current_snapshot):
+def _selected_registration_changes(inputs, current_snapshot, snapshots_by_commit):
     changed = set()
     snapshots = {}
     for feature_id in inputs.selected:
         commit = inputs.records.get(feature_id)
         if commit is None:
             continue
-        try:
-            snapshot = _feature_snapshot(inputs.repository, commit)
-        except ValueError as error:
-            raise ValueError(
-                f"认可记录之后的功能图属于旧格式，分不清改动归谁：{feature_id}；"
-                f"记录提交 {commit}（{error}）。要审就对这个范围用 --review 全部 重跑"
-            ) from error
+        snapshot = snapshots_by_commit.get(commit)
+        if snapshot is None:
+            try:
+                snapshot = _feature_snapshot(inputs.repository, commit)
+            except ValueError as error:
+                raise ValueError(
+                    f"认可记录之后的功能图属于旧格式，分不清改动归谁：{feature_id}；"
+                    f"记录提交 {commit}（{error}）。要审就对这个范围用 --review 全部 重跑"
+                ) from error
+            snapshots_by_commit[commit] = snapshot
         if not _directory_snapshot(snapshot, feature_id, commit, [feature_id]):
             raise ValueError(
                 f"认可记录之后的功能图不含功能 {feature_id}：记录提交 {commit}。"
@@ -555,7 +558,13 @@ def _selected_registration_changes(inputs, current_snapshot):
     return changed, snapshots
 
 
-def _outside_registration_changes(inputs, selected_set, current_snapshot, snapshots):
+def _outside_registration_changes(
+    inputs,
+    selected_set,
+    current_snapshot,
+    snapshots_by_feature,
+    snapshots_by_commit,
+):
     outside_changes = []
     outside = set(inputs.data["features"]) - selected_set
     for feature_id in sorted(outside):
@@ -564,9 +573,12 @@ def _outside_registration_changes(inputs, selected_set, current_snapshot, snapsh
             outside_changes.append(feature_id)
             continue
         try:
-            snapshot = snapshots.get(feature_id)
+            snapshot = snapshots_by_feature.get(feature_id)
+            if snapshot is None:
+                snapshot = snapshots_by_commit.get(commit)
             if snapshot is None:
                 snapshot = _feature_snapshot(inputs.repository, commit)
+                snapshots_by_commit[commit] = snapshot
             if _registration_changed(snapshot, current_snapshot, feature_id):
                 outside_changes.append(feature_id)
         except ValueError:
@@ -627,9 +639,18 @@ def _plan_changes(inputs):
     current_snapshot = _current_snapshot(inputs.data, inputs.values)
     current_skip = _current_skip_set(inputs.repository)
     selected_set = set(inputs.selected)
-    changed, snapshots = _selected_registration_changes(inputs, current_snapshot)
+    snapshots_by_commit = {}
+    changed, snapshots = _selected_registration_changes(
+        inputs,
+        current_snapshot,
+        snapshots_by_commit,
+    )
     outside_changes = _outside_registration_changes(
-        inputs, selected_set, current_snapshot, snapshots
+        inputs,
+        selected_set,
+        current_snapshot,
+        snapshots,
+        snapshots_by_commit,
     )
     _check_skip_boundary(inputs, current_skip, selected_set, changed)
     file_changes, file_outside_changes = _changed_file_scope(

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = next(
@@ -20,7 +21,11 @@ from map_fixture import (  # noqa: E402
     read_feature_map,
     write_feature_map,
 )
-from approvals import _feature_snapshot, _registration_changed  # noqa: E402
+from approvals import (  # noqa: E402
+    _feature_snapshot,
+    _registration_changed,
+    plan_data,
+)
 
 
 COMMAND = XY_CLEANUP_DIRECTORY / "changed_features_only" / "approvals.py"
@@ -213,6 +218,17 @@ class ApprovalPlanTest(unittest.TestCase):
             "--review",
             review,
         )
+
+    def test_plan_reads_one_snapshot_for_features_with_the_same_approval_commit(self):
+        with patch("approvals._feature_snapshot", wraps=_feature_snapshot) as reader:
+            _data, _values, _records, planned, _commits, _head = plan_data(
+                self.repository,
+                ["全部"],
+                "变过的",
+            )
+
+        self.assertEqual(planned, [])
+        self.assertEqual(reader.call_count, 1)
 
     def commit_changes(self, message, repository=None):
         target = repository or self.repository

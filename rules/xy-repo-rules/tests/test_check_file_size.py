@@ -4,7 +4,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-import sys
 
 
 CHECKER = Path(__file__).resolve().parents[1] / "check_file_size.py"
