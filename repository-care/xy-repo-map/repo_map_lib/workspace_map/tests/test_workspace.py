@@ -14,6 +14,8 @@ from map_fixture import (  # noqa: E402
     COMMAND,
     empty_root_feature,
     make_workspace,
+    read_feature_map,
+    write_feature_map,
 )
 
 
@@ -47,22 +49,16 @@ class WorkspaceRenderTest(unittest.TestCase):
         return output
 
     def test_render_workspace_combines_maps_and_resolves_external_names(self):
-        sub_a_manifest = self.workspace / "sub-a" / "repo-map" / "features.json"
-        sub_a = json.loads(sub_a_manifest.read_text(encoding="utf-8"))
+        sub_a = read_feature_map(self.workspace / "sub-a")
         sub_a["external_dependencies"].append("workspace")
-        sub_a_manifest.write_text(
-            json.dumps(sub_a, ensure_ascii=False), encoding="utf-8"
-        )
+        write_feature_map(self.workspace / "sub-a", sub_a)
         (self.workspace / "sub-a" / "README.md").write_text(
             "Uses sub-b missing-tool workspace.\n",
             encoding="utf-8",
         )
-        root_manifest = self.workspace / "repo-map" / "features.json"
-        root_feature = json.loads(root_manifest.read_text(encoding="utf-8"))
+        root_feature = read_feature_map(self.workspace)
         root_feature["external_dependencies"] = ["lib"]
-        root_manifest.write_text(
-            json.dumps(root_feature, ensure_ascii=False), encoding="utf-8"
-        )
+        write_feature_map(self.workspace, root_feature)
         (self.workspace / "README.md").write_text(
             "Workspace uses lib.\n", encoding="utf-8"
         )
@@ -119,10 +115,7 @@ class WorkspaceRenderTest(unittest.TestCase):
         shutil.rmtree(self.workspace / "sub-a")
         shutil.rmtree(self.workspace / "sub-b")
         root = empty_root_feature()
-        (self.workspace / "repo-map" / "features.json").write_text(
-            json.dumps(root, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        write_feature_map(self.workspace, root)
 
         output = self.assert_workspace_render_fails()
         self.assertIn("没有登记子仓", output)
@@ -136,16 +129,16 @@ class WorkspaceRenderTest(unittest.TestCase):
         self.assertIn("子仓所在的检出", output)
 
     def test_render_workspace_reports_a_child_without_its_own_map(self):
-        (self.workspace / "sub-a" / "repo-map" / "features.json").unlink()
+        shutil.rmtree(self.workspace / "sub-a" / "repo-map" / "features")
 
         output = self.assert_workspace_render_fails()
         self.assertIn("sub-a", output)
-        self.assertIn("repo-map/features.json", output)
+        self.assertIn("repo-map/features", output)
         self.assertIn("起草", output)
 
     def test_render_workspace_reports_an_invalid_child_map(self):
-        (self.workspace / "sub-a" / "repo-map" / "features.json").write_text(
-            "{}",
+        (self.workspace / "sub-a" / "repo-map" / "features" / "root.json").write_text(
+            '{"id":"root","children":["part"]}',
             encoding="utf-8",
         )
 

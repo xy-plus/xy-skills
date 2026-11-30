@@ -1,0 +1,33 @@
+{
+  "id": "sync-think",
+  "title": "需求澄清",
+  "what": "只在用户或流程明确要求时，把用户必须决定的事项逐题做成带建议的选择题。",
+  "why": {
+    "text": "AI 自己查得到的先查；确需用户决定的事项，再给出清楚且带建议的问题。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/sync-think",
+  "items": [
+    {
+      "id": "invoke-only-when-requested",
+      "text": "只有用户或明确的流程说明点名时才使用需求澄清能力，不自动触发。",
+      "status": "确认"
+    },
+    {
+      "id": "ask-only-user-decisions",
+      "text": "先检查仓库、上下文或可查资料，只把必须由用户决定的事项交给用户。",
+      "status": "确认"
+    },
+    {
+      "id": "one-recommended-question",
+      "text": "每次只用提问工具问一道，并说明背景、选项影响和代价，给出建议及理由。",
+      "status": "确认"
+    },
+    {
+      "id": "offer-no-action",
+      "text": "询问是否或能否做某事时，提供先不做的选项，建议不默认选择做。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

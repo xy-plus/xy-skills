@@ -1,0 +1,23 @@
+{
+  "id": "contract-takeover",
+  "title": "换会话接着办",
+  "what": "换一个会话也能接着办同一件事，原话和事项跟着走。",
+  "why": {
+    "text": "长任务难免换会话，不能每次从头再说一遍。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-goal/contract_takeover",
+  "items": [
+    {
+      "id": "contract-takeover-new-session",
+      "text": "原会话结束后，新会话可以接手同一目标及其原话、事项和来源关系，继续未完成工作。",
+      "status": "确认"
+    },
+    {
+      "id": "contract-takeover-session-resume",
+      "text": "同一会话恢复运行时只刷新会话归属，不改原话、事项或来源关系。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

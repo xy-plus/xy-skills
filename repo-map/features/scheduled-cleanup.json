@@ -1,0 +1,148 @@
+{
+  "id": "scheduled-cleanup",
+  "title": "定期清理运行目录",
+  "what": "按保留期限自动回收达到期限的运行目录。",
+  "why": {
+    "text": "没人会记得回头手动删。",
+    "status": "确认"
+  },
+  "directory": "xy-runs/scheduled_cleanup",
+  "items": [
+    {
+      "id": "linux-runtime",
+      "text": "清理器在提供 /proc 和 flock 的 Linux 环境中运行，并要求 Python 3.9 以上。",
+      "status": "确认"
+    },
+    {
+      "id": "require-mode-and-roots",
+      "text": "每次清理都必须明确选择预览或删除，并明确提供至少一个根目录。",
+      "status": "确认"
+    },
+    {
+      "id": "fixed-retention",
+      "text": "运行目录保留 30 天后按条件清理。",
+      "status": "确认"
+    },
+    {
+      "id": "preview-list",
+      "text": "预览模式只列出符合期限条件的候选项，不删除文件，也不清理回收目录或预览标记。",
+      "status": "确认"
+    },
+    {
+      "id": "delete-command",
+      "text": "删除模式整项移除所有符合期限的运行目录，并报告每个成功删除项的原路径。",
+      "status": "确认"
+    },
+    {
+      "id": "json-lines",
+      "text": "预览和删除结果以每行一个转义完整的绝对路径记录，特殊文件名仍可无歧义解析。",
+      "status": "确认"
+    },
+    {
+      "id": "continue-after-item-failure",
+      "text": "清理单项失败时报告错误并继续处理其他项。",
+      "status": "确认"
+    },
+    {
+      "id": "warn-on-missing-roots",
+      "text": "缺失根只告警并继续处理其他根。",
+      "status": "确认"
+    },
+    {
+      "id": "separate-error-exit-codes",
+      "text": "参数错误和执行错误有不同退出码。",
+      "status": "确认"
+    },
+    {
+      "id": "expand-root-patterns",
+      "text": "清理器能展开多个可重复、可嵌套的引号保护根目录模式。",
+      "status": "确认"
+    },
+    {
+      "id": "load-run-root",
+      "text": "定时服务每次从用户设置文件读取绝对运行根；未设置、非字符串、为空或不是绝对路径时，在启动删除前失败。",
+      "status": "确认"
+    },
+    {
+      "id": "literal-run-root",
+      "text": "运行根路径中的通配符字符按字面处理，只有清理层级追加的模式参与匹配。",
+      "status": "确认"
+    },
+    {
+      "id": "target-run-scopes",
+      "text": "定时清理只检查运行根及事项和会话目录，不进入工具配置或 harness 持久记忆；长期内容留在版本库或已注明的长期位置。",
+      "status": "确认"
+    },
+    {
+      "id": "preserve-flat-runs",
+      "text": "旧式平铺运行目录仍作为完整清理单位处理，不按新项目层级拆开删除。",
+      "status": "确认"
+    },
+    {
+      "id": "first-run-gate",
+      "text": "首次启用前必须预览并检查候选范围；只有当前运行根内的普通标记文件存在时，定时删除才会启动，换根后须重新预览。",
+      "status": "确认"
+    },
+    {
+      "id": "daily-run",
+      "text": "清理器每天自动运行。",
+      "status": "确认"
+    },
+    {
+      "id": "catch-up-missed-runs",
+      "text": "关机错过的执行会在下次启动时补跑。",
+      "status": "确认"
+    },
+    {
+      "id": "keep-user-manager-running",
+      "text": "用户未登录时，用户级定时器仍由持续运行的用户管理器执行。",
+      "status": "确认"
+    },
+    {
+      "id": "journal-output",
+      "text": "定时清理的标准输出和错误输出保存在用户 systemd 日志中，可核对运行结果和删除路径。",
+      "status": "确认"
+    },
+    {
+      "id": "age-whole-unit",
+      "text": "清理单位及其所有后代的修改时间和状态变更时间都早于保留期限后才算过期；只读访问不延长期限，刚移入的旧文件仍获得新的保留期。",
+      "status": "确认"
+    },
+    {
+      "id": "keep-unreadable-unit",
+      "text": "清理器无法读取任一后代时保留整个运行目录，不根据残缺扫描结果删除。",
+      "status": "确认"
+    },
+    {
+      "id": "reject-root-races",
+      "text": "根目录或其路径组件被软链或其他目录替换时，清理器跳过并报告，不转而删除替换目标中的数据。",
+      "status": "确认"
+    },
+    {
+      "id": "unlink-run-symlinks",
+      "text": "运行目录中的软链只按链接自身时间判断，过期时只删除链接，不遍历或删除目标。",
+      "status": "确认"
+    },
+    {
+      "id": "coordinate-writers",
+      "text": "按运行目录写入的事项在清理期间仍可完成写入；写入方在整个写入期间持有与清理器相同的最外层根锁，清理器不会在写入完成前移走数据。",
+      "status": "确认"
+    },
+    {
+      "id": "recover-trash",
+      "text": "删除中断留下的回收项会在后续删除轮次继续清理，预览模式保持它们不变。",
+      "status": "确认"
+    },
+    {
+      "id": "install-systemd",
+      "text": "用户级 systemd 定时服务能从本机 xy-skills 安装位置调用清理器，并按每日定时配置启用。",
+      "status": "确认"
+    },
+    {
+      "id": "no-double-processing",
+      "text": "同时启动的几次清理不会重复处理或误删同一项。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

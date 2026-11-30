@@ -1,0 +1,43 @@
+{
+  "id": "usage-coverage-check",
+  "title": "校验实际使用覆盖记录",
+  "what": "在决定页前校验实际使用来源、短跑场景和直属代码文件覆盖记录。",
+  "why": {
+    "text": "关键约束要写进代码本身，避免只靠文档提醒而误用。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-cleanup/usage_coverage_check",
+  "items": [
+    {
+      "id": "match-usage-sources",
+      "text": "覆盖记录中的来源逐条对应 README「实际使用」内容；表格按数据行，其他内容按段落。",
+      "status": "起草"
+    },
+    {
+      "id": "explain-usage-scenarios",
+      "text": "每条来源可有零个或多个短跑场景；无场景时写 why_none，有场景时 why_none 为空。",
+      "status": "起草"
+    },
+    {
+      "id": "require-success-before-missed",
+      "text": "没有成功短跑时 files 必须为空，不能声称文件行段未执行到。",
+      "status": "起草"
+    },
+    {
+      "id": "account-for-direct-code-files",
+      "text": "每份计划功能的直属代码文件在 files 或 unmeasured 中恰好出现一次。",
+      "status": "起草"
+    },
+    {
+      "id": "validate-missed-ranges",
+      "text": "missed 只记成功短跑未执行到的行段，范围有效、按行排序、相邻段合并且不越界。",
+      "status": "起草"
+    },
+    {
+      "id": "record-source-uses",
+      "text": "每条 sources 项都列出它指到的配置、部署和调用方 uses 路径，且 uses 是非空字符串数组。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

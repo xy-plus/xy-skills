@@ -1,0 +1,108 @@
+{
+  "id": "track-and-verify",
+  "title": "事项对账与验收",
+  "what": "把原话、事项、判据和验收记录连起来；查看时能发现待处理原话，关闭前由独立审查者复核。具体约束留在合并后的确认条目中。",
+  "why": {
+    "text": "事情做没做完，要对着我的原话核，不能凭 AI 自己说。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-goal/track_and_verify",
+  "items": [
+    {
+      "id": "track-and-verify-source-links",
+      "text": "每个开放事项都能追到一条或多条原话；同一条原话可以支撑多个事项。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-derived-evidence",
+      "text": "由 AI 从原话延伸出的事项仍挂相关原话，并说明推导、不做的后果、收益和代价。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-checkable-state",
+      "text": "每项在办事项记录可核验的完成条件、当前状态和下一步指针。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-criteria-source",
+      "text": "修改完成条件必须有新的用户原话支撑，不能自行降低原要求。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-every-quote-disposition",
+      "text": "每条原话都须关联事项或说明不跟进的原因；检查和关闭时不能遗留未处理原话，已挂事项的原话不能同时忽略。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-machine-dismissal",
+      "text": "完整定时提示和完整后台通知保留原文但自动标为不跟进，关闭前再复核自动分类。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-withdrawn-prompt",
+      "text": "发出后在得到回复前撤回的消息，原文保留并在自查时自动标为不跟进。",
+      "status": "起草"
+    },
+    {
+      "id": "track-and-verify-current-view",
+      "text": "查看进展时集中显示目标、开放事项及待处理原话编号，便于快速找到当前需要处理的工作。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-length-warning",
+      "text": "在办清单或单项判据过长时提示压短，但不阻止继续记录。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-acceptance-record",
+      "text": "事项按完成条件核验后保存验收结论和来源，完成记录仍可回查。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-cancellation-record",
+      "text": "取消事项时保留撤销原话，或记录作者发起事项的取消原因，不删除未完成历史。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-relink",
+      "text": "出处映射损坏时逐项修复无效关系、保留有效关系，并重新核验整份映射。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-reopen",
+      "text": "已关闭结论站不住时可以重新打开原事项，保留出处继续推进和验收。",
+      "status": "确认"
+    },
+    {
+      "id": "close-with-no-open-items",
+      "text": "关闭前必须没有开放事项和未处理原话。",
+      "status": "确认"
+    },
+    {
+      "id": "independent-close-review",
+      "text": "关闭前由新审查者对照原话与已关闭事项复核。",
+      "status": "确认"
+    },
+    {
+      "id": "close-review-current-holder-identity",
+      "text": "复核者会话须与当前持有这份契约的会话不同。",
+      "status": "确认"
+    },
+    {
+      "id": "track-and-verify-close-review-scope",
+      "text": "关闭复核只因交付物没做、没做完或做错挡住关闭；只需改契约记录的问题记为附注，作者改完续用同一个审查会话只核这几处改动，再出复核报告。",
+      "status": "起草"
+    },
+    {
+      "id": "track-and-verify-closed-record-status",
+      "text": "已关闭事项的记录不带关闭前的状态和指针，免得被读成仍在办。",
+      "status": "起草"
+    },
+    {
+      "id": "retain-unbound-contract",
+      "text": "解除绑定后保留契约记录供定期清理。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

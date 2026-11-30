@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,8 +15,12 @@ XY_CLEANUP_DIRECTORY = REPOSITORY_CARE / "xy-cleanup"
 sys.path.insert(0, str(REPOSITORY_CARE / "tests"))
 sys.path.insert(0, str(XY_CLEANUP_DIRECTORY / "changed_features_only"))
 
-from map_fixture import make_cleanup_repo  # noqa: E402
-from approvals import _registration_changed  # noqa: E402
+from map_fixture import (  # noqa: E402
+    make_cleanup_repo,
+    read_feature_map,
+    write_feature_map,
+)
+from approvals import _feature_snapshot, _registration_changed  # noqa: E402
 
 
 COMMAND = XY_CLEANUP_DIRECTORY / "changed_features_only" / "approvals.py"
@@ -215,6 +220,31 @@ class ApprovalPlanTest(unittest.TestCase):
         run_git(target, "commit", "-m", message)
         return run_git(target, "rev-parse", "HEAD")
 
+    def features(self, repository=None):
+        return read_feature_map(repository or self.repository)
+
+    def save_features(self, document, repository=None):
+        write_feature_map(repository or self.repository, document)
+
+    def test_history_reader_assembles_old_and_split_feature_commits(self):
+        document = self.features(self.primary)
+        shutil.rmtree(self.primary / "repo-map" / "features")
+        (self.primary / "repo-map" / "features.json").write_text(
+            json.dumps(document, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        legacy_commit = self.commit_changes("旧单文件快照", self.primary)
+
+        legacy_snapshot = _feature_snapshot(self.primary, legacy_commit)
+        self.save_features(document, self.primary)
+        split_commit = self.commit_changes("拆分清单", self.primary)
+        try:
+            split_snapshot = _feature_snapshot(self.primary, split_commit)
+        except ValueError as error:
+            self.fail(f"新布局提交的历史清单应能读取：{error}")
+
+        self.assertEqual(legacy_snapshot, split_snapshot)
+
     def title(self, commit=None):
         return f"清扫决定：{self.primary.name} 计划提交 {commit or self.plan_commit}"
 
@@ -341,15 +371,12 @@ class ApprovalPlanTest(unittest.TestCase):
     def test_changed_review_includes_unchanged_features_in_an_existing_cycle_in_scope_order(
         self,
     ):
-        features_path = self.primary / "repo-map" / "features.json"
-        features = json.loads(features_path.read_text(encoding="utf-8"))
+        features = self.features(self.primary)
         features["existing_cycle_imports"] = [
             {"from": "alpha", "to": "beta"},
             {"from": "beta", "to": "alpha"},
         ]
-        features_path.write_text(
-            json.dumps(features, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        self.save_features(features, self.primary)
         (self.primary / "alpha" / "main.py").write_text(
             "import beta.main\n", encoding="utf-8"
         )
@@ -387,12 +414,9 @@ class ApprovalPlanTest(unittest.TestCase):
         )
 
     def test_feature_registration_changes_are_scoped(self):
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][0]["title"] = "Alpha updated"
-        path.write_text(
-            json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        self.save_features(document)
         self.commit_changes("改 alpha 登记")
 
         result = self.plan(scope=("alpha",))
@@ -404,12 +428,9 @@ class ApprovalPlanTest(unittest.TestCase):
         self,
     ):
         run_git(self.repository, "mv", "alpha", "renamed-alpha")
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][0]["directory"] = "renamed-alpha"
-        path.write_text(
-            json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        self.save_features(document)
         self.commit_changes("移动 alpha 功能目录")
 
         result = self.plan(scope=("alpha",))
@@ -441,12 +462,9 @@ class ApprovalPlanTest(unittest.TestCase):
         self.assertEqual(result.stdout, "范围内没有变过的功能（范围内 3 个）\n")
 
     def test_scope_refuses_registration_changes_outside_scope(self):
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][1]["what"] = "改变 beta 的结果。"
-        path.write_text(
-            json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        self.save_features(document)
         self.commit_changes("改范围外 beta 登记")
 
         result = self.plan(scope=("alpha",))
@@ -476,8 +494,7 @@ class ApprovalPlanTest(unittest.TestCase):
         run_git(legacy, "config", "user.email", "test@example.com")
         run_git(legacy, "add", "-A")
         run_git(legacy, "commit", "-m", "建立旧格式测试仓")
-        manifest = legacy / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = read_feature_map(legacy)
 
         def remove_directories(feature_value):
             feature_value.pop("directory", None)
@@ -485,8 +502,8 @@ class ApprovalPlanTest(unittest.TestCase):
                 remove_directories(child)
 
         remove_directories(document)
-        manifest.write_text(json.dumps(document), encoding="utf-8")
-        run_git(legacy, "add", "repo-map/features.json")
+        write_feature_map(legacy, document)
+        run_git(legacy, "add", "-A")
         run_git(legacy, "commit", "-m", "旧格式功能图")
         old_head = run_git(legacy, "rev-parse", "HEAD")
         approved = legacy / "repo-map" / "approved.json"
@@ -497,7 +514,7 @@ class ApprovalPlanTest(unittest.TestCase):
         run_git(legacy, "add", "repo-map/approved.json")
         run_git(legacy, "commit", "-m", "旧格式认可记录")
 
-        current = json.loads(manifest.read_text(encoding="utf-8"))
+        current = read_feature_map(legacy)
 
         def add_directories(feature_value, parent=""):
             feature_id = feature_value["id"]
@@ -506,8 +523,8 @@ class ApprovalPlanTest(unittest.TestCase):
                 add_directories(child, feature_id)
 
         add_directories(current)
-        manifest.write_text(json.dumps(current), encoding="utf-8")
-        run_git(legacy, "add", "repo-map/features.json")
+        write_feature_map(legacy, current)
+        run_git(legacy, "add", "-A")
         run_git(legacy, "commit", "-m", "升级功能图格式")
         worktree = self.parent / "old-format-worktree"
         run_git(legacy, "worktree", "add", "--detach", str(worktree), "HEAD")
@@ -678,10 +695,9 @@ class ApprovalPlanTest(unittest.TestCase):
         self.assertIn("第一父链", result.stdout + result.stderr)
 
     def test_reask_removes_old_approval_and_allows_draft_items(self):
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][0]["items"][0]["status"] = "起草"
-        path.write_text(json.dumps(document), encoding="utf-8")
+        self.save_features(document)
         self.commit_changes("起草 alpha")
 
         result = self.record(
@@ -781,11 +797,10 @@ class ApprovalPlanTest(unittest.TestCase):
                 "value = 20\n", encoding="utf-8"
             )
         elif change == "beta-registration-draft":
-            path = self.primary / "repo-map" / "features.json"
-            document = json.loads(path.read_text(encoding="utf-8"))
+            document = self.features(self.primary)
             document["children"][1]["items"][0]["text"] = "Beta 主线改过的要求。"
             document["children"][1]["items"][0]["status"] = "起草"
-            path.write_text(json.dumps(document), encoding="utf-8")
+            self.save_features(document, self.primary)
         elif change == "beta-rename":
             (self.primary / "beta" / "keep.py").write_text(
                 "value = 2\n", encoding="utf-8"
@@ -812,10 +827,9 @@ class ApprovalPlanTest(unittest.TestCase):
         run_git(self.primary, "branch", "-D", "mainline")
 
     def test_record_rejects_drafts_and_old_features_argument(self):
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][0]["items"][0]["status"] = "起草"
-        path.write_text(json.dumps(document), encoding="utf-8")
+        self.save_features(document)
         self.commit_changes("起草 alpha")
 
         draft = self.record(("alpha",), title=self.title())
@@ -834,10 +848,9 @@ class ApprovalPlanTest(unittest.TestCase):
         )
 
     def test_record_rejects_a_draft_why_status(self):
-        path = self.repository / "repo-map" / "features.json"
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = self.features()
         document["children"][0]["why"]["status"] = "起草"
-        path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self.save_features(document)
         self.commit_changes("起草 alpha 理由")
 
         result = self.record(("alpha",))

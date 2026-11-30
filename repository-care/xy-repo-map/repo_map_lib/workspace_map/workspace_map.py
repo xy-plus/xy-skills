@@ -1,8 +1,8 @@
-import json
 from pathlib import Path
 
 from ..map_data import build_map
-from ..validate_feature_list.features import is_feature_ancestor
+from ..validate_feature_list.features import is_feature_ancestor, load_features
+from ..git_repository import tracked_paths
 
 
 def _namespace_child_features(root_id, features, child_maps):
@@ -100,12 +100,16 @@ def _compose_maps(main_map, child_maps):
 
 
 def build_workspace_map(repository):
-    """Build each repository map independently, then join their existing results."""
+    """分别构建各仓功能图，再合并结果。"""
     main_map = build_map(repository)
     repository_root = Path(repository).expanduser().resolve()
-    features_path = repository_root / "repo-map" / "features.json"
-    features = json.loads(features_path.read_text(encoding="utf-8"))
-    registered = features["subrepositories"]
+    features, order, errors = load_features(
+        repository_root,
+        tracked_paths(repository_root),
+    )
+    if errors:
+        raise ValueError("\n".join(errors))
+    registered = features[order[0]]["subrepositories"]
     if not registered:
         raise ValueError("没有登记子仓，用 render 出本仓的图")
 
@@ -116,9 +120,9 @@ def build_workspace_map(repository):
             raise ValueError(
                 f"子仓 {relative_path} 不存在；请到子仓所在的检出里运行 render-workspace"
             )
-        if not (child_path / "repo-map" / "features.json").is_file():
+        if not (child_path / "repo-map" / "features").is_dir():
             raise ValueError(
-                f"子仓 {relative_path} 缺少 repo-map/features.json；"
+                f"子仓 {relative_path} 缺少 repo-map/features/ 目录；"
                 "请先为它起草一份只有根功能的清单"
             )
         try:

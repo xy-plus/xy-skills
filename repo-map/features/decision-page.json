@@ -1,0 +1,123 @@
+{
+  "id": "decision-page",
+  "title": "用网页问要我定的事",
+  "what": "清扫里要我定的事放在一个网页上，每条有自己的选项和一个可以自己写的框，我点完提交就行；没提交的选择和填写存在浏览器里，在浏览器能存时，刷新或重开页面能恢复。拒绝含重复键的 JSON。改写文档的提议逐段对照显示原文和改写。",
+  "why": {
+    "text": "一次要答几十条，来回反馈很麻烦。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-cleanup/decision_page",
+  "items": [
+    {
+      "id": "collect-decisions",
+      "text": "把多项待决定事项按组放在同一网页；每题预选建议、提供独立选项和自填说明，提交时以自填内容为准。",
+      "status": "确认"
+    },
+    {
+      "id": "summarize-edits",
+      "text": "显示题目总数、偏离建议或已写说明的题数，并高亮这些题，便于复核改过的回答。",
+      "status": "确认"
+    },
+    {
+      "id": "show-rewrite-comparison",
+      "text": "逐段显示改写的原文、新写法和行号。",
+      "status": "确认"
+    },
+    {
+      "id": "fold-unchanged-rewrites",
+      "text": "改写提议折叠未改段。",
+      "status": "确认"
+    },
+    {
+      "id": "summarize-rewrite-length",
+      "text": "汇总改写前后的非空白字数。",
+      "status": "确认"
+    },
+    {
+      "id": "save-drafts",
+      "text": "在浏览器可保存时自动保存本页尚未提交的选项和说明，刷新或重开页面后恢复。",
+      "status": "确认"
+    },
+    {
+      "id": "warn-storage-failure",
+      "text": "浏览器不能读取或保存草稿时明确提醒用户，但仍允许继续填写并提交。",
+      "status": "确认"
+    },
+    {
+      "id": "retry-submit",
+      "text": "提交失败时保留当前填写并允许重试；提交成功后锁定答案并清除本页草稿。提交响应失败或失联时读静态回执，只有回执回答与本页一致才按成功锁定；不同回答显示冲突且不锁定。",
+      "status": "起草"
+    },
+    {
+      "id": "reject-duplicate-json",
+      "text": "拒绝决定清单或提交回答中的重复 JSON 键，避免后一个值静默覆盖前一个。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-question-list",
+      "text": "只接受字段、类型和文字齐全的决定清单；每题编号唯一、至少有两个不同选项，且建议项必须属于选项。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-comparison-blocks",
+      "text": "只接受路径一致、行号递增且互不重叠的文档对照段，避免把改写显示到错误位置。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-answer-set",
+      "text": "只接受本页每题各有一个有效选项、没有多余题目且说明为文字的完整回答；格式错误时不生成回答文件。",
+      "status": "确认"
+    },
+    {
+      "id": "save-answer-file",
+      "text": "只把完整回答写入尚不存在且可安全写入的指定文件；失败时不覆盖旧文件或留下半份回答。",
+      "status": "确认"
+    },
+    {
+      "id": "require-explicit-inputs",
+      "text": "发布时必须明确提供决定清单、平台站点名和新的回答文件路径；缺少任一输入就不启动页面。",
+      "status": "确认"
+    },
+    {
+      "id": "mount-and-clean-page",
+      "text": "把决定页挂到指定平台并返回可打开链接，等待一份有效回答；提交、挂载失败或中断后清理本次服务和挂载。回答写好后改挂锁定的静态「已收到」页并退出，下次同名页面先替换它。",
+      "status": "起草"
+    },
+    {
+      "id": "bound-page-requests",
+      "text": "拒绝非支持路由、分块或超限请求，并在半截请求停滞时断开，避免异常连接卡住唯一的答题服务。",
+      "status": "确认"
+    },
+    {
+      "id": "escape-decision-content",
+      "text": "把题目和说明作为纯文本安全嵌入并显示，不让其中的 HTML 或脚本改变页面行为。",
+      "status": "确认"
+    },
+    {
+      "id": "phone-layout",
+      "text": "让决定页在手机窄屏上排版，不横向溢出，并保持选项和说明文字可读。",
+      "status": "确认"
+    },
+    {
+      "id": "complete-slow-response",
+      "text": "慢但一直在读的连接也能收完整页面，只断开完全没有进展的连接。",
+      "status": "确认"
+    },
+    {
+      "id": "unix-socket-requests",
+      "text": "页面经 Unix 套接字挂载时，请求照常响应，不因客户端地址为空而出错。",
+      "status": "确认"
+    },
+    {
+      "id": "fold-decision-details",
+      "text": "每项决定可带一段默认收起的补充内容，外面只显示标题，点开才看全文。",
+      "status": "起草"
+    },
+    {
+      "id": "label-columns",
+      "text": "含制表符的行排成两栏，制表符前是标签，浅色小字。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

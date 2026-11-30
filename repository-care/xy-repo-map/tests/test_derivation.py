@@ -17,6 +17,7 @@ from map_fixture import (  # noqa: E402
     feature,
     make_repo,
     root_feature as make_root_feature,
+    write_feature_map,
 )
 import repo_map_lib.map_data as map_data  # noqa: E402
 
@@ -450,7 +451,12 @@ class DerivationTest(unittest.TestCase):
         )
         self.assertEqual(
             data["features"]["root"]["files"],
-            ["README.md", "repo-map/features.json", "repo-map/skip.json"],
+            [
+                "README.md",
+                "repo-map/features/package.json",
+                "repo-map/features/root.json",
+                "repo-map/skip.json",
+            ],
         )
 
     def test_nested_feature_directory_owns_its_files_and_parent_owns_the_rest(self):
@@ -724,10 +730,10 @@ class DerivationTest(unittest.TestCase):
             worktree = Path(temporary) / "linked-worktree-name"
             primary.mkdir()
             (primary / "README.md").write_text("Root.\n", encoding="utf-8")
-            feature_path = primary / "repo-map" / "features.json"
-            feature_path.parent.mkdir()
+            feature_path = primary / "repo-map" / "features"
+            feature_path.mkdir(parents=True)
             root_feature = empty_root_feature()
-            feature_path.write_text(json.dumps(root_feature), encoding="utf-8")
+            write_feature_map(primary, root_feature)
             (feature_path.parent / "skip.json").write_text("[]\n", encoding="utf-8")
             subprocess.run(["git", "-C", str(primary), "init", "-q"], check=True)
             subprocess.run(

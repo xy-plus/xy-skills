@@ -2,7 +2,6 @@ import argparse
 from dataclasses import dataclass
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
@@ -26,6 +25,7 @@ from repo_map_lib.validate_feature_list.features import (  # noqa: E402
     FEATURE_ID,
     feature_chain,
     features_by_id,
+    load_features_at_commit,
 )
 
 
@@ -177,23 +177,8 @@ def _read_cards(paths):
 def _load_previous_features(repository, commit):
     if commit == "无":
         return {}
-    result = subprocess.run(
-        ["git", "-C", str(repository), "show", f"{commit}:repo-map/features.json"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ValueError(
-            f"无法读取上次认可提交 {commit} 的功能清单：{result.stderr.strip()}"
-        )
     try:
-        return features_by_id(
-            json.loads(
-                result.stdout,
-                object_pairs_hook=object_without_duplicate_keys,
-            )
-        )
+        return features_by_id(load_features_at_commit(repository, commit))
     except ValueError as error:
         raise ValueError(
             f"上次认可提交 {commit} 的功能清单不是合法 JSON：{error}"

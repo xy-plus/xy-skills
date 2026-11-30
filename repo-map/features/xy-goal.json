@@ -1,0 +1,62 @@
+{
+  "id": "xy-goal",
+  "title": "长目标契约",
+  "what": "自动记录原话、对账事项并按判据验收；在办事项定时推进，换会话可接续，关闭前由独立新审查者复核。",
+  "why": {
+    "text": "长任务里 AI 会忘掉或悄悄放宽我的要求，所以以我的原话为准。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-goal",
+  "items": [
+    {
+      "id": "xy-goal-explicit-activation",
+      "text": "只有我明确要求使用长目标契约时才启用；单纯提到名称不开始记录或提醒。「开始记录」指记进契约，开契约前的消息暂存到 inbox 不算。",
+      "status": "确认"
+    },
+    {
+      "id": "xy-goal-supported-runtime",
+      "text": "在 Linux、Python 3.10 及以上且具备 Claude Code hooks 与定时器能力的环境中可使用长目标契约。",
+      "status": "确认"
+    },
+    {
+      "id": "xy-goal-project-isolation",
+      "text": "契约和待领原话归入当前项目的真实目录；根路径、项目软链接或会话归属有歧义时拒绝写入。",
+      "status": "确认"
+    },
+    {
+      "id": "xy-goal-atomic-updates",
+      "text": "多文件更新失败时恢复更新前的契约状态，避免任务与出处映射只更新一半。",
+      "status": "确认"
+    },
+    {
+      "id": "xy-goal-hook-failure-feedback",
+      "text": "记录 hook 出错时用户消息仍能进入会话，并明确提示原话未记入、已记入或文件可能残缺。",
+      "status": "确认"
+    },
+    {
+      "id": "xy-goal-inactive-expiry",
+      "text": "暂停提醒或未关闭的契约在 30 天无活动后清理；超过期限回来可能需要重新说明目标。",
+      "status": "确认"
+    },
+    {
+      "id": "scheduled-review-half-hour-check",
+      "text": "在办事项每半小时对照真实状态和完成条件检查，并能当场推进已具备条件的工作。",
+      "status": "确认"
+    },
+    {
+      "id": "scheduled-review-process-retrospective",
+      "text": "每次定时自查后复盘空等、返工和多余动作，并据此调整后续做法。",
+      "status": "起草"
+    },
+    {
+      "id": "scheduled-review-pause-for-user",
+      "text": "只剩等待用户决定时暂停重复提醒，用户回复后或提醒过期后恢复检查并核对定时器。",
+      "status": "确认"
+    }
+  ],
+  "children": [
+    "capture-quotes",
+    "track-and-verify",
+    "contract-takeover"
+  ]
+}

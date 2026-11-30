@@ -1,0 +1,106 @@
+{
+  "id": "xy-skills",
+  "title": "让 AI 按我的规矩干活",
+  "what": "一组 Claude Code skill：定规矩、管流程、记账、协作、管文件、收拾仓库；读完 README 就能装好用起来。",
+  "why": {
+    "text": "AI 能干活，但不守规矩、不记事、不收拾；我不想每次都盯着。",
+    "status": "确认"
+  },
+  "directory": "",
+  "items": [
+    {
+      "id": "keep-dev-workspaces-out",
+      "text": "开发用的隔离工作区不会混进仓库提交。",
+      "status": "确认"
+    },
+    {
+      "id": "keep-generated-cache-out",
+      "text": "Python 自动生成缓存不会混进仓库提交。",
+      "status": "确认"
+    },
+    {
+      "id": "license-reuse",
+      "text": "使用者可以按 MIT 条款使用、修改和再发布这套技能。",
+      "status": "确认"
+    },
+    {
+      "id": "declare-skipped-content",
+      "text": "功能图和清扫能明确哪些仓库内容不参与统计与审查；没有排除项时也明确声明为空。",
+      "status": "确认"
+    },
+    {
+      "id": "install-skill-set",
+      "text": "使用者可以将仓库里的技能安装到 Claude Code 的个人技能目录并直接调用。",
+      "status": "确认"
+    },
+    {
+      "id": "install-pinned-plugin",
+      "text": "使用者可以安装与工作流程匹配的固定版本 superpowers，并停用会自动更新的其他来源版本。",
+      "status": "确认"
+    },
+    {
+      "id": "configure-run-storage",
+      "text": "使用者可以为长期任务配置统一的运行目录，让临时产物保存在稳定位置。",
+      "status": "确认"
+    },
+    {
+      "id": "capture-user-messages",
+      "text": "使用者消息和提问工具的选择题回答能自动逐字保存，并可在建立目标契约时接续先前消息。",
+      "status": "确认"
+    },
+    {
+      "id": "load-global-rules",
+      "text": "每个会话开始时自动加载运行目录、交接、铁律和仓库规范，并按标准工作流程处理相应任务。",
+      "status": "确认"
+    },
+    {
+      "id": "show-required-integrations",
+      "text": "使用者能查明工作流程、目标跟踪和交接功能所需的插件、技能与 Claude Code 能力。",
+      "status": "确认"
+    },
+    {
+      "id": "install-run-cleaner",
+      "text": "使用者可以安装按配置范围定期清理过期运行目录的服务。",
+      "status": "确认"
+    },
+    {
+      "id": "add-new-skills",
+      "text": "维护者可以新增独立技能，并在安装时只暴露能直接加载的技能入口。",
+      "status": "确认"
+    },
+    {
+      "id": "run-complete-test-suite",
+      "text": "使用者能从仓库说明找到并运行覆盖各子项目的完整测试套件。",
+      "status": "确认"
+    },
+    {
+      "id": "require-browser-tests",
+      "text": "浏览器测试必须配置 Playwright 和 Chromium；环境缺失时明确失败，不静默跳过。",
+      "status": "确认"
+    },
+    {
+      "id": "skill-descriptions",
+      "text": "每个技能开头写一句适用时机，Claude Code 据此列出技能并决定何时加载。",
+      "status": "确认"
+    }
+  ],
+  "subrepositories": [],
+  "external_dependencies": [
+    "Claude Code",
+    "superpowers",
+    "web-portal",
+    "systemd",
+    "playwright",
+    "Chromium",
+    "ruff"
+  ],
+  "existing_cycle_imports": [],
+  "children": [
+    "rules",
+    "xy-workflow",
+    "workflow-capabilities",
+    "xy-handoff",
+    "xy-runs",
+    "repository-care"
+  ]
+}

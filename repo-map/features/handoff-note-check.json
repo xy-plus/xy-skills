@@ -1,0 +1,43 @@
+{
+  "id": "handoff-note-check",
+  "title": "检查交接说明",
+  "what": "开工前发现交接缺项、重复字段或格式错误，避免接手方带着信息缺口开始。",
+  "why": {
+    "text": "交接说明缺一块，接手的会话就会带着缺口干活。",
+    "status": "确认"
+  },
+  "directory": "xy-handoff/handoff_note_check",
+  "items": [
+    {
+      "id": "reject-duplicate-keys",
+      "text": "交接说明拒绝重复字段，避免后出现的值静默覆盖前一项。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-handoff-shape",
+      "text": "交接说明必须字段齐全、类型正确、内容非空且没有多余字段。",
+      "status": "确认"
+    },
+    {
+      "id": "require-original-quote",
+      "text": "交接说明的原话至少一条，每条的 text 和 source 都非空。",
+      "status": "确认"
+    },
+    {
+      "id": "allow-empty-optional-lists",
+      "text": "没有事实、待用户决定事项或边界补充时，允许对应列表为空。",
+      "status": "确认"
+    },
+    {
+      "id": "limit-reply-values",
+      "text": "交接说明只接受子任务回报或独立任务交付两种回复方式。",
+      "status": "确认"
+    },
+    {
+      "id": "report-check-errors",
+      "text": "检查工具对调用方式、文件读取和 JSON 错误给出明确报告；合法说明安静通过。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

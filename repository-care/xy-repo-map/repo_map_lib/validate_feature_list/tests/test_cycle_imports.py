@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,10 +58,26 @@ class CycleRegistryChangeTest(unittest.TestCase):
             text=True,
         ).stdout.strip()
 
-    def write_map(self, document):
+    def write_legacy_map(self, document):
         path = self.repository / "repo-map" / "features.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+
+    def write_map(self, document):
+        feature_directory = self.repository / "repo-map" / "features"
+        if feature_directory.exists():
+            shutil.rmtree(feature_directory)
+        feature_directory.mkdir(parents=True)
+        pending = [document]
+        while pending:
+            feature = pending.pop()
+            children = feature.get("children", [])
+            split = {**feature, "children": [child["id"] for child in children]}
+            (feature_directory / f"{feature['id']}.json").write_text(
+                json.dumps(split, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            pending.extend(reversed(children))
 
     def commit(self, message):
         self.git("add", "-A")
@@ -87,6 +104,26 @@ class CycleRegistryChangeTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("beta → alpha", errors[0])
         self.assertIn("名单只能删不能加", errors[0])
+
+    def test_rejects_a_new_cycle_entry_across_single_file_to_split_migration(self):
+        self.write_legacy_map(
+            feature_map([{"from": "alpha", "to": "beta"}])
+        )
+        base = self.commit("旧单文件基准")
+        self.write_map(
+            feature_map(
+                [
+                    {"from": "alpha", "to": "beta"},
+                    {"from": "beta", "to": "alpha"},
+                ]
+            )
+        )
+        head = self.commit("迁移并新增成环登记")
+
+        errors = cycle_registry_change_errors(self.repository, base, head)
+
+        self.assertEqual(len(errors), 1)
+        self.assertIn("beta → alpha", errors[0])
 
     def test_maps_renamed_ids_to_base_features_by_directory(self):
         self.write_map(

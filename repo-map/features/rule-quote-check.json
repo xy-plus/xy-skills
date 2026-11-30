@@ -1,0 +1,28 @@
+{
+  "id": "rule-quote-check",
+  "title": "引用规范要逐字",
+  "what": "报告里引用铁律或仓库规范时，核对引的是不是那一条的逐字原文。",
+  "why": {
+    "text": "审查者容易凭印象转述规范，一转述就可能走样。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-review/rule_quote_check",
+  "items": [
+    {
+      "id": "valid-rule-reference",
+      "text": "引用铁律或仓库规范时，来源须指向存在的编号条款并使用可识别的来源格式。",
+      "status": "确认"
+    },
+    {
+      "id": "quote-exact-rule-text",
+      "text": "规范引用的文字须是所标条款中的连续原文。",
+      "status": "确认"
+    },
+    {
+      "id": "fail-when-rule-source-missing",
+      "text": "规范文件无法读取或没有编号条款时，检查器报错而不把引用当作通过。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

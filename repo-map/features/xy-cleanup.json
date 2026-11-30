@@ -1,0 +1,238 @@
+{
+  "id": "xy-cleanup",
+  "title": "仓库清扫",
+  "what": "按功能展示改动和理由批准状态，让用户决定保留或删除，并把批准状态记入功能图。",
+  "why": {
+    "text": "定期清扫只需要把新增或变过的功能展示给用户逐个审批。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-cleanup",
+  "items": [
+    {
+      "id": "explicit-scope",
+      "text": "每次清扫都明确仓库绝对路径和功能范围，范围为功能 id 列表或全部。",
+      "status": "确认"
+    },
+    {
+      "id": "map-update-scope",
+      "text": "画图、更新图或看图触发的清扫覆盖全图；用户指定局部范围时不得自行扩大范围。",
+      "status": "确认"
+    },
+    {
+      "id": "isolated-worktree",
+      "text": "清扫产生的修改在隔离工作树中完成。",
+      "status": "确认"
+    },
+    {
+      "id": "unverified-reason-draft",
+      "text": "用户还没批准的功能理由标为「起草」，批准后改为「确认」。",
+      "status": "起草"
+    },
+    {
+      "id": "actual-use-judgment",
+      "text": "是否保留实体由它对实际使用的价值决定，代码调用、测试存在或文档描述本身不足以证明需要。",
+      "status": "确认"
+    },
+    {
+      "id": "usage-source-agreement",
+      "text": "用户能查到经确认的实际使用证据来源，来源约定未经请求不自行更改。",
+      "status": "确认"
+    },
+    {
+      "id": "usage-coverage-candidates",
+      "text": "按 README「实际使用」来源短跑并量覆盖，同时记录每条来源指到的配置、部署和调用方，经校验后供卡片判断。",
+      "status": "起草"
+    },
+    {
+      "id": "skip-boundary",
+      "text": "不纳入清扫的内容有明确边界，边界变化由用户决定。",
+      "status": "确认"
+    },
+    {
+      "id": "before-map-visible",
+      "text": "用户在审查开始前能查看清扫前的功能图。",
+      "status": "确认"
+    },
+    {
+      "id": "test-baseline",
+      "text": "用户能比较清扫前后的全套测试结果并识别本次改动引入的回归。",
+      "status": "确认"
+    },
+    {
+      "id": "changed-feature-plan",
+      "text": "默认审查自上次认可后发生变化的功能，用户要求重审时覆盖所选范围内全部功能。",
+      "status": "确认"
+    },
+    {
+      "id": "planned-feature-coverage",
+      "text": "计划中的每个功能都必须有一张卡片；缺卡或多卡时拒绝拼页。",
+      "status": "起草"
+    },
+    {
+      "id": "review-evidence-pack",
+      "text": "审查者可查看实际使用记录和历次清扫决定；功能图直接显示理由文字和批准状态。",
+      "status": "起草"
+    },
+    {
+      "id": "implementation-completeness",
+      "text": "卡片指出功能条目没有做到、已做到却没有写入图里的地方；不以缺测试判定功能未实现。",
+      "status": "起草"
+    },
+    {
+      "id": "reason-validity-review",
+      "text": "卡片展示功能理由和批准状态；用户还没批准的理由标为「起草」。",
+      "status": "起草"
+    },
+    {
+      "id": "structure-review",
+      "text": "卡片指出功能图与实现不一致、分组或粒度不合适的地方。",
+      "status": "起草"
+    },
+    {
+      "id": "todo-review",
+      "text": "功能直属 TODO 中的大问题列在卡片上，是否处理由该功能的选择决定。",
+      "status": "起草"
+    },
+    {
+      "id": "no-deletion-quota",
+      "text": "清扫不为凑删减比例或数量硬删。",
+      "status": "确认"
+    },
+    {
+      "id": "machine-report-check",
+      "text": "覆盖记录和功能卡片在决定页生成前通过机器校验。",
+      "status": "起草"
+    },
+    {
+      "id": "decision-evidence",
+      "text": "每张卡片说明建议采取的动作和判断依据。",
+      "status": "起草"
+    },
+    {
+      "id": "cross-check-card-suggestions",
+      "text": "交卡前检查建议中的几项改动彼此不矛盾。拼页前由独立复审者核对各卡要删的内容是否被别的卡要确认或保留的能力使用；有冲突时先改卡片再拼页。",
+      "status": "起草"
+    },
+    {
+      "id": "no-action-option",
+      "text": "询问用户是否采取行动时提供暂不采取的选项。",
+      "status": "确认"
+    },
+    {
+      "id": "decision-answer-record",
+      "text": "清扫决定和备注留在本次运行目录供终审核对，含义不清时先询问。",
+      "status": "起草"
+    },
+    {
+      "id": "decision-directed-changes",
+      "text": "按用户对每个功能的选择实施对应改动；意思不清时先询问。",
+      "status": "起草"
+    },
+    {
+      "id": "accept-bulk-card-recommendations",
+      "text": "用户只回复「都按你的建议（来吧）」时，按每个功能卡片上的推荐项处理。",
+      "status": "起草"
+    },
+    {
+      "id": "limit-changes-to-card",
+      "text": "清扫改动只限卡片明确列出的事项，不额外扩展。",
+      "status": "起草"
+    },
+    {
+      "id": "confirm-draft-items",
+      "text": "用户确认的起草条目在功能图中改为已确认状态。",
+      "status": "确认"
+    },
+    {
+      "id": "delete-only-supporting-implementation",
+      "text": "用户决定不要一个功能或其中一部分时，同时删除只为它存在的实现。",
+      "status": "起草"
+    },
+    {
+      "id": "final-requirement-review",
+      "text": "实施后的最终审查逐项核对用户要求、约束和例外是否保留。",
+      "status": "确认"
+    },
+    {
+      "id": "approval-record-after-review",
+      "text": "清扫终审通过后才记录本次认可的功能状态。",
+      "status": "确认"
+    },
+    {
+      "id": "after-cleanup-report",
+      "text": "用户收到清扫后的功能图、前后行数和标记变化、测试结果及遗留问题。",
+      "status": "确认"
+    },
+    {
+      "id": "review-misses-regression",
+      "text": "修改清扫审查规则后，用此前漏审的问题验证新规则仍能发现它们。",
+      "status": "确认"
+    },
+    {
+      "id": "unused-needs-positive-evidence",
+      "text": "判没人用要两头查：从登记的使用来源往下追，也从待删内容往上反查引用它的地方；反查到登记外的使用者按在用写，本仓漏登的补登，别的仓漏登的报告出来由那个仓补登。两头都查完且都没找到使用者，才把内容列为没人用；有一头没查完时写明原因，不列入没人用。",
+      "status": "起草"
+    },
+    {
+      "id": "independent-pre-page-unused-review",
+      "text": "拼页前另由只读复审者不看卡片，按计划、跳过名单、覆盖记录、README 实际使用和登记的仓独立查没人用的内容；结果先写定，再交给对应卡片补充。",
+      "status": "起草"
+    },
+    {
+      "id": "ask-reverse-search-repos",
+      "text": "仓里还没登记用到它的其他仓时，清扫先问我一次，按上一级、同级登记过的仓给建议。",
+      "status": "起草"
+    },
+    {
+      "id": "confirm-card-drafts",
+      "text": "用户选「照建议」「留」或「按我写的改」时，将卡片列出的理由和条目从「起草」改为「确认」；选「留，下次还问我」不改图。",
+      "status": "起草"
+    },
+    {
+      "id": "ask-before-changing-kept-feature",
+      "text": "卡片列出的连带改动随「照建议」获批，即使被改功能选「留」；未列出的改动若会影响选「留」的功能，先询问用户。",
+      "status": "起草"
+    },
+    {
+      "id": "review-each-answer",
+      "text": "终审逐个核对功能改动与该功能的用户回答一致。",
+      "status": "起草"
+    },
+    {
+      "id": "record-each-reviewed-feature",
+      "text": "终审通过后，决定页中仍保留的每个功能都记入认可记录。",
+      "status": "起草"
+    },
+    {
+      "id": "short-run-usage-coverage",
+      "text": "清扫时按 README「实际使用」所列记录在副本里短跑、统计覆盖，没执行到的按功能汇总，交审查判断。",
+      "status": "确认"
+    },
+    {
+      "id": "card-wording",
+      "text": "卡片上给人看的字照功能图的写法写，使用者叫 README「实际使用」里的名字；怎么查出来的写在依据里。",
+      "status": "起草"
+    },
+    {
+      "id": "rewrite-old-wording-in-scope",
+      "text": "清扫范围内的功能，「要什么」和条目该改的先改写，再出计划和卡片。",
+      "status": "起草"
+    },
+    {
+      "id": "map-issue-with-fix",
+      "text": "卡片把每处图上写偏和它的改法写在一句里。",
+      "status": "起草"
+    },
+    {
+      "id": "clean-cycles-gradually",
+      "text": "在环里的功能每次清扫都出卡片，卡片写怎么解开，由我定解不解。",
+      "status": "起草"
+    }
+  ],
+  "children": [
+    "decision-page",
+    "changed-features-only",
+    "feature-cards",
+    "usage-coverage-check"
+  ]
+}

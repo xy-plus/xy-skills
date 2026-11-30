@@ -6,28 +6,23 @@ import unittest
 ROOT = next(
     parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
 )
-FEATURE_MAP = ROOT / "repo-map" / "features.json"
+FEATURE_DIRECTORY = ROOT / "repo-map" / "features"
 
 
-def feature_items(document):
+def feature_items(directory):
     result = {}
-
-    def visit(feature):
-        feature_id = feature["id"]
-        result[feature_id] = {
+    for path in directory.glob("*.json"):
+        feature = json.loads(path.read_text(encoding="utf-8"))
+        result[feature["id"]] = {
             item["id"]: item for item in feature.get("items", [])
         }
-        for child in feature.get("children", []):
-            visit(child)
-
-    visit(document)
     return result
 
 
 class FeatureRequirementsTest(unittest.TestCase):
     def setUp(self):
         self.items = feature_items(
-            json.loads(FEATURE_MAP.read_text(encoding="utf-8"))
+            FEATURE_DIRECTORY
         )
 
     def test_narrowed_requirements_keep_their_earlier_scope(self):

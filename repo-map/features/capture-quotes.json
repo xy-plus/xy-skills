@@ -1,0 +1,38 @@
+{
+  "id": "capture-quotes",
+  "title": "自动逐字记录我的原话",
+  "what": "主会话用户消息及选择题的问题、选项和回答由程序自动逐字保存并编号。",
+  "why": {
+    "text": "让 AI 自己抄会抄错、抄漏。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-goal/capture_quotes",
+  "items": [
+    {
+      "id": "capture-quotes-main-prompts",
+      "text": "主会话中我发出的每条消息都按原文编号保存；中途插话即使共用 prompt id 也不合并。",
+      "status": "确认"
+    },
+    {
+      "id": "capture-quotes-question-answers",
+      "text": "选择题的问题、选项和我的回答都按原始内容保存，之后可以核对当时的决定。",
+      "status": "确认"
+    },
+    {
+      "id": "capture-quotes-precontract-inbox",
+      "text": "开契约前的消息按顺序暂存并在开契约或接管时并入，触发开契约的首条消息也保留。",
+      "status": "确认"
+    },
+    {
+      "id": "capture-quotes-exclude-agent-input",
+      "text": "子代理输入不混入我的原话记录，避免代理讨论被误当成用户要求。",
+      "status": "确认"
+    },
+    {
+      "id": "capture-quotes-corrupt-contract",
+      "text": "契约损坏时仍保存新输入，避开已占用编号并暂缓分类，修复后再处理。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

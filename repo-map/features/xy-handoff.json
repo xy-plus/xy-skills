@@ -1,0 +1,156 @@
+{
+  "id": "xy-handoff",
+  "title": "会话任务交接",
+  "what": "识别过大的任务，把适合独立验收的部分交给不同会话，需要时再拆，并按交接约定收尾每个会话；换会话继续只是其中一种用法。",
+  "why": {
+    "text": "大事一个会话做不完、也难一次验收：拆给不同会话，才能并行推进、分别验收。",
+    "status": "确认"
+  },
+  "directory": "xy-handoff",
+  "items": [
+    {
+      "id": "one-main-task-per-session",
+      "text": "每个会话只承接一个大任务，任务跟踪工具只记录它下面的小任务，不再建立多层父子关系。",
+      "status": "确认"
+    },
+    {
+      "id": "assign-each-user-message",
+      "text": "每条新消息先判归属；当前任务的补充留在本会话，独立任务按独立标准另行处理。",
+      "status": "确认"
+    },
+    {
+      "id": "route-independent-tasks",
+      "text": "独立新任务按是否需要标准工作流程交给另一会话或单个代理；只有归属难以判断时才问用户。",
+      "status": "确认"
+    },
+    {
+      "id": "split-independent-work",
+      "text": "将可独立验收的任务拆给不同会话，并由本会话确定共用接口、边界和整体验收。",
+      "status": "确认"
+    },
+    {
+      "id": "reuse-responsible-session",
+      "text": "按职责交办任务前先检查已有会话，有匹配职责时优先复用。",
+      "status": "确认"
+    },
+    {
+      "id": "parallel-independent-handoffs",
+      "text": "并行交出的任务彼此独立；存在依赖时按先后顺序等待前项交付。",
+      "status": "确认"
+    },
+    {
+      "id": "handoff-ownership",
+      "text": "交出的会话由接手方负责其任务和会话生命周期，派方不擅自停止或删除。",
+      "status": "确认"
+    },
+    {
+      "id": "write-structured-handoff",
+      "text": "交接说明写清派方、任务、完成条件、其他责任、回复方式、用户原话、事实、待决定事项和边界；只写本任务特有规则，并明确共用接口。",
+      "status": "确认"
+    },
+    {
+      "id": "separate-subtask-and-independent-replies",
+      "text": "交接回复明确区分子任务回报派方和独立任务直接交付用户两种责任。",
+      "status": "确认"
+    },
+    {
+      "id": "carry-quotes-and-derived-evidence",
+      "text": "交接说明引用至少一条用户原话；派方延伸的要求同时写清来源、证据、收益与代价。",
+      "status": "确认"
+    },
+    {
+      "id": "check-handoff-before-start",
+      "text": "交接说明符合固定结构并通过检查后，接手会话才开始执行。",
+      "status": "确认"
+    },
+    {
+      "id": "place-work-near-task",
+      "text": "交接任务放在所属仓库的运行目录；与仓库无关时使用可信的临时位置。",
+      "status": "确认"
+    },
+    {
+      "id": "choose-session-names",
+      "text": "启动会话前检查已有会话名称，并为新会话选择必填、易识别且不重复的名称。",
+      "status": "确认"
+    },
+    {
+      "id": "launch-and-verify-session",
+      "text": "后台会话在不改变当前工作目录的前提下启动，并以实际启动结果核对会话身份和状态。",
+      "status": "确认"
+    },
+    {
+      "id": "record-session-identity",
+      "text": "交付记录写实际会话名称、身份标识、结果位置、恢复方式和回复类型，让派方能定位并恢复正确会话。",
+      "status": "确认"
+    },
+    {
+      "id": "wait-for-message-and-accept",
+      "text": "子任务登记在任务清单中；等待交接消息而不轮询，收到消息后逐项验收，不以产出文件代替完成通知。",
+      "status": "确认"
+    },
+    {
+      "id": "return-failed-work",
+      "text": "验收不通过时将问题交回原接手会话；通过后明确告知可清理。",
+      "status": "确认"
+    },
+    {
+      "id": "integrate-after-acceptance",
+      "text": "所有子任务都通过验收后再做任务间集成和整体验收。",
+      "status": "确认"
+    },
+    {
+      "id": "route-rework-to-original-session",
+      "text": "返工任务回到原接手会话。",
+      "status": "确认"
+    },
+    {
+      "id": "resume-original-session",
+      "text": "按原会话的实际状态恢复会话。",
+      "status": "确认"
+    },
+    {
+      "id": "carry-new-user-request-source",
+      "text": "转交用户新要求时携带原话及来源。",
+      "status": "确认"
+    },
+    {
+      "id": "ask-dispatcher-first",
+      "text": "遇到疑问先问派方；只有派方无法决定时才询问用户，重大答复变化再同步派方。",
+      "status": "确认"
+    },
+    {
+      "id": "retain-active-session",
+      "text": "失败、卡住、等待用户、仍有未提交或未推送改动，或会话清理失败时，保留会话和恢复所需资源。",
+      "status": "确认"
+    },
+    {
+      "id": "report-before-close",
+      "text": "完成后先向用户报告结果，并明确说明会话是否可以关闭。",
+      "status": "确认"
+    },
+    {
+      "id": "subtask-waits-for-acceptance",
+      "text": "子任务会话向派方提交结论、交付位置和恢复方式后保持可恢复，直到派方验收通过并明确允许清理。",
+      "status": "确认"
+    },
+    {
+      "id": "independent-task-notify",
+      "text": "独立任务由接手会话直接向用户交付结果、交付位置和恢复方式。",
+      "status": "起草"
+    },
+    {
+      "id": "independent-task-keep-or-delete",
+      "text": "独立任务完成并收尾后，只在用户直接要过、或结果改了用户看得到的行为、用法或用户自己的规则时保留会话，其余汇报后自删。",
+      "status": "起草"
+    },
+    {
+      "id": "stop-background-before-delete",
+      "text": "结束自身会话前先停止自己启动的后台任务，再清理自身会话。",
+      "status": "确认"
+    }
+  ],
+  "children": [
+    "handoff-note-check",
+    "self-delete"
+  ]
+}

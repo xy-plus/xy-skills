@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import shutil
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
@@ -39,6 +40,25 @@ class ScanChangesTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         return path
+
+    def write_feature_map(self, manifest, legacy=False):
+        if legacy:
+            self.write("repo-map/features.json", json.dumps(manifest))
+            return
+        feature_directory = self.repository / "repo-map" / "features"
+        if feature_directory.exists():
+            shutil.rmtree(feature_directory)
+        feature_directory.mkdir(parents=True)
+        pending = [manifest]
+        while pending:
+            feature = pending.pop()
+            children = feature.get("children", [])
+            split = {**feature, "children": [child["id"] for child in children]}
+            (feature_directory / f"{feature['id']}.json").write_text(
+                json.dumps(split, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            pending.extend(reversed(children))
 
     def commit(self, message):
         self.git("add", "-A")
@@ -77,12 +97,12 @@ class ScanChangesTest(unittest.TestCase):
                 {"id": "beta", "directory": "beta", "children": []},
             ],
         }
-        self.write("repo-map/features.json", json.dumps(manifest))
+        self.write_feature_map(manifest)
         self.write("alpha/module.py", "value = 1\n")
         self.write("beta/module.py", "value = 2\n")
         base = self.commit("base")
         manifest["existing_cycle_imports"].append({"from": "beta", "to": "alpha"})
-        self.write("repo-map/features.json", json.dumps(manifest))
+        self.write_feature_map(manifest)
         self.commit("add cycle registry entry")
 
         result = self.scan(base)
@@ -91,6 +111,51 @@ class ScanChangesTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, output)
         self.assertIn("名单只能删不能加", output)
         self.assertIn("beta → alpha", output)
+
+    def test_scan_checks_cycles_when_only_base_or_head_has_either_layout(self):
+        original_repository = self.repository
+        try:
+            for side in ("base", "head"):
+                for layout in ("single", "split"):
+                    with self.subTest(side=side, layout=layout):
+                        repository = self.root / f"{side}-{layout}"
+                        repository.mkdir()
+                        self.repository = repository
+                        self.git("init", "--quiet")
+                        self.git("config", "user.name", "Test")
+                        self.git("config", "user.email", "test@example.com")
+                        self.write("README.md", "Feature map scan test.\n")
+                        self.write("repo-map/skip.json", "[]\n")
+                        manifest = {
+                            "id": "root",
+                            "directory": "",
+                            "existing_cycle_imports": [],
+                            "children": [],
+                        }
+                        if side == "base":
+                            self.write_feature_map(manifest, legacy=layout == "single")
+                            base = self.commit("map in base")
+                            feature_path = repository / "repo-map" / "features.json"
+                            if layout == "single":
+                                feature_path.unlink()
+                            else:
+                                shutil.rmtree(repository / "repo-map" / "features")
+                            self.commit("remove map")
+                        else:
+                            base = self.commit("base without map")
+                            self.write_feature_map(manifest, legacy=layout == "single")
+                            self.commit("map in head")
+
+                        with patch.object(
+                            scan_changes,
+                            "cycle_registry_change_errors",
+                            return_value=[],
+                        ) as cycle_check:
+                            scan_changes.scan_repository(repository, base)
+
+                        cycle_check.assert_called_once()
+        finally:
+            self.repository = original_repository
 
     def test_scan_skips_cycle_registry_comparison_without_a_feature_map(self):
         self.write("README.md", "Repository without a feature map.\n")

@@ -2,6 +2,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+import stat
+import subprocess
 import sys
 
 
@@ -20,6 +22,8 @@ ROOT_OPTIONAL_KEYS = {"used_by_repositories"}
 WHY_KEYS = {"text", "status"}
 ITEM_KEYS = {"id", "text", "status"}
 FEATURE_ID = re.compile(r"^[a-z][a-z0-9-]*$")
+FEATURE_DIRECTORY_PATH = "repo-map/features"
+LEGACY_FEATURE_MAP_PATH = "repo-map/features.json"
 
 
 def feature_chain(feature_id, features):
@@ -382,19 +386,276 @@ def _validate_paths(features, order, tracked, errors):
             )
 
 
-def load_features(repository, tracked_paths):
-    """Return the ordered feature tree after checking its complete path contract."""
+def _assemble_split_features(documents, filenames):
+    """按子功能 id 组装拆分清单，并返回结构错误。"""
+    errors = []
+    feature_ids = {}
+    for filename, document in documents.items():
+        label = filenames[filename]
+        if not isinstance(document, dict):
+            errors.append(f"{label} 的功能记录必须是对象")
+            continue
+        feature_id = document.get("id")
+        if not isinstance(feature_id, str):
+            errors.append(f"{label} 的 id 必须是字符串")
+            continue
+        expected_name = f"{feature_id}.json"
+        if filename != expected_name:
+            errors.append(
+                f"{label} 的 id {feature_id!r} 与文件名 {filename!r} 不符"
+            )
+        if feature_id in feature_ids:
+            errors.append(f"{label} 的功能 id {feature_id} 重复")
+        else:
+            feature_ids[feature_id] = filename
+
+    children_by_id = {}
+    parents = {}
+    for feature_id, filename in feature_ids.items():
+        label = filenames[filename]
+        children = documents[filename].get("children")
+        if not isinstance(children, list) or any(
+            not isinstance(child_id, str) for child_id in children
+        ):
+            errors.append(f"{label} 的 children 必须是子功能 id 字符串数组")
+            continue
+        children_by_id[feature_id] = children
+        for child_id in children:
+            if child_id not in feature_ids:
+                errors.append(
+                    f"{label} 引用的子功能 {child_id} 没有对应文件"
+                )
+                continue
+            parents.setdefault(child_id, []).append(feature_id)
+            if parents[child_id].count(feature_id) > 1:
+                errors.append(f"{label} 重复列出子功能 {child_id}")
+
+    cycle_paths = _feature_cycle_paths(children_by_id, feature_ids, filenames)
+    errors.extend(cycle_paths)
+    root_fields = ROOT_REQUIRED_KEYS
+    unlisted = [feature_id for feature_id in feature_ids if not parents.get(feature_id)]
+    marked_roots = [
+        feature_id
+        for feature_id in unlisted
+        for filename in (feature_ids[feature_id],)
+        if root_fields.intersection(documents[filename])
+    ]
+    if len(marked_roots) > 1:
+        errors.append(
+            "有多个根功能文件："
+            + ", ".join(filenames[feature_ids[feature_id]] for feature_id in marked_roots)
+        )
+        root_id = None
+    elif marked_roots:
+        root_id = marked_roots[0]
+    elif len(unlisted) == 1:
+        root_id = unlisted[0]
+    elif unlisted:
+        errors.append(
+            "有多个未被上级列出的功能文件："
+            + ", ".join(filenames[feature_ids[feature_id]] for feature_id in unlisted)
+        )
+        root_id = None
+    else:
+        errors.append("功能文件之间形成环，没有根功能文件")
+        root_id = None
+
+    if root_id is not None:
+        root_filename = filenames[feature_ids[root_id]]
+        if parents.get(root_id):
+            errors.append(f"根功能文件 {root_filename} 被上级列为子功能")
+        for feature_id in feature_ids:
+            if feature_id != root_id and not parents.get(feature_id):
+                errors.append(
+                    f"孤儿功能文件 {filenames[feature_ids[feature_id]]} 没有上级功能"
+                )
+            if len(parents.get(feature_id, [])) > 1:
+                errors.append(
+                    f"功能文件 {filenames[feature_ids[feature_id]]} 被多个上级列出"
+                )
+
+    if errors or root_id is None:
+        return None, errors
+
+    def assemble(feature_id):
+        filename = feature_ids[feature_id]
+        feature = dict(documents[filename])
+        feature["children"] = [assemble(child_id) for child_id in children_by_id[feature_id]]
+        return feature
+
+    return assemble(root_id), []
+
+
+def _feature_cycle_paths(children_by_id, feature_ids, filenames):
+    colors = {}
+    stack = []
+    errors = []
+
+    def visit(feature_id):
+        colors[feature_id] = 1
+        stack.append(feature_id)
+        for child_id in children_by_id.get(feature_id, []):
+            if child_id not in feature_ids:
+                continue
+            if colors.get(child_id) == 1:
+                cycle = stack[stack.index(child_id):] + [child_id]
+                errors.append(
+                    "功能文件成环："
+                    + " → ".join(filenames[feature_ids[item]] for item in cycle)
+                )
+            elif colors.get(child_id, 0) == 0:
+                visit(child_id)
+        stack.pop()
+        colors[feature_id] = 2
+
+    for feature_id in feature_ids:
+        if colors.get(feature_id, 0) == 0:
+            visit(feature_id)
+    return errors
+
+
+def load_feature_tree(repository):
+    """读取当前拆分清单并组装嵌套功能树。"""
     root = Path(repository)
-    path = root / "repo-map" / "features.json"
-    if not path.is_file():
-        return {}, [], ["缺少 repo-map/features.json"]
+    legacy_path = root / LEGACY_FEATURE_MAP_PATH
+    if legacy_path.exists() or legacy_path.is_symlink():
+        return None, [
+            f"工作树仍有 {LEGACY_FEATURE_MAP_PATH}；功能图已改为 {FEATURE_DIRECTORY_PATH}/ 目录"
+        ]
+    directory = root / FEATURE_DIRECTORY_PATH
+    try:
+        directory_stat = directory.lstat()
+    except FileNotFoundError:
+        return None, [f"缺少 {FEATURE_DIRECTORY_PATH}/ 目录"]
+    except OSError as error:
+        return None, [f"无法读取 {FEATURE_DIRECTORY_PATH}/ 目录：{error}"]
+    if not stat.S_ISDIR(directory_stat.st_mode):
+        return None, [f"{FEATURE_DIRECTORY_PATH} 必须是目录"]
+
+    try:
+        entries = sorted(directory.iterdir(), key=lambda path: path.name)
+    except OSError as error:
+        return None, [f"无法读取 {FEATURE_DIRECTORY_PATH}/ 目录：{error}"]
+    if not entries:
+        return None, [f"{FEATURE_DIRECTORY_PATH}/ 目录不能为空"]
+
+    documents = {}
+    filenames = {}
+    errors = []
+    for path in entries:
+        relative = f"{FEATURE_DIRECTORY_PATH}/{path.name}"
+        try:
+            file_stat = path.lstat()
+        except OSError as error:
+            errors.append(f"无法读取 {relative}：{error}")
+            continue
+        if not stat.S_ISREG(file_stat.st_mode) or path.suffix != ".json":
+            errors.append(f"{relative} 必须是普通 .json 文件")
+            continue
+        try:
+            documents[path.name] = json.loads(
+                path.read_text(encoding="utf-8"),
+                object_pairs_hook=object_without_duplicate_keys,
+            )
+            filenames[path.name] = relative
+        except (OSError, UnicodeError, ValueError) as error:
+            errors.append(f"无法读取 {relative}：{error}")
+    if errors:
+        return None, errors
+    return _assemble_split_features(documents, filenames)
+
+
+def _run_git(repository, *arguments):
+    return subprocess.run(
+        ["git", "-C", str(repository), *arguments],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+
+def feature_map_paths_at_commit(repository, commit):
+    """列出提交中功能目录内的文件路径。"""
+    result = _run_git(
+        repository,
+        "ls-tree",
+        "-r",
+        "-z",
+        "--name-only",
+        commit,
+        "--",
+        FEATURE_DIRECTORY_PATH,
+    )
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or f"无法读取提交 {commit}")
+    return [path for path in result.stdout.split("\0") if path]
+
+
+def feature_map_path_is_feature_file(path):
+    """判断提交差异路径是否属于功能图文件。"""
+    return path == LEGACY_FEATURE_MAP_PATH or path.startswith(
+        FEATURE_DIRECTORY_PATH + "/"
+    )
+
+
+def feature_map_exists_at_commit(repository, commit):
+    """判断提交中是否有新旧任一布局的功能图。"""
+    if feature_map_paths_at_commit(repository, commit):
+        return True
+    result = _run_git(repository, "show", f"{commit}:{LEGACY_FEATURE_MAP_PATH}")
+    return result.returncode == 0
+
+
+def load_features_at_commit(repository, commit):
+    """读取提交中的功能图，供历史比较使用。"""
+    # 认可记录和审查基准指向不能改写的旧提交，因此历史读取暂留单文件解析。
+    # 各仓认可记录都指向迁移后提交且没有以旧提交为基准的在审分支时可删除。
+    paths = feature_map_paths_at_commit(repository, commit)
+    if paths:
+        documents = {}
+        filenames = {}
+        for path in paths:
+            name = path.removeprefix(FEATURE_DIRECTORY_PATH + "/")
+            if "/" in name or not name.endswith(".json"):
+                raise ValueError(f"{commit} 中的功能路径 {path} 必须是直接的 .json 文件")
+            result = _run_git(repository, "show", f"{commit}:{path}")
+            if result.returncode:
+                raise ValueError(result.stderr.strip() or f"无法读取 {commit}:{path}")
+            try:
+                documents[name] = json.loads(
+                    result.stdout,
+                    object_pairs_hook=object_without_duplicate_keys,
+                )
+            except (UnicodeError, ValueError) as error:
+                raise ValueError(f"{commit} 中的 {path} 不是合法 JSON：{error}") from error
+            filenames[name] = path
+        document, errors = _assemble_split_features(documents, filenames)
+        if errors:
+            raise ValueError(f"{commit} 中的功能图无效：" + "\n".join(errors))
+        return document
+
+    result = _run_git(repository, "show", f"{commit}:{LEGACY_FEATURE_MAP_PATH}")
+    if result.returncode:
+        raise ValueError(f"{commit} 中没有功能图：{result.stderr.strip()}")
     try:
         document = json.loads(
-            path.read_text(encoding="utf-8"),
+            result.stdout,
             object_pairs_hook=object_without_duplicate_keys,
         )
-    except (OSError, UnicodeError, ValueError) as error:
-        return {}, [], [f"无法读取 repo-map/features.json：{error}"]
+    except (UnicodeError, ValueError) as error:
+        raise ValueError(f"{commit} 中的旧功能图不是合法 JSON：{error}") from error
+    if not isinstance(document, dict):
+        raise ValueError(f"{commit} 中的旧功能图根记录必须是对象")
+    return document
+
+
+def load_features(repository, tracked_paths):
+    """读取并校验当前仓库的拆分功能图。"""
+    document, errors = load_feature_tree(repository)
+    if errors:
+        return {}, [], errors
 
     collection = FeatureCollection({}, [], [])
     _collect_features(document, None, collection, "根功能")

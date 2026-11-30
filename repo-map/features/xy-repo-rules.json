@@ -1,0 +1,38 @@
+{
+  "id": "xy-repo-rules",
+  "title": "仓库规范",
+  "what": "任何人或 agent 看完 README.md，就能直接上手这个仓库的所有事情；命名清楚简单；项目、目录和文件有合理层级、职责边界和功能复用；文档尽量写在代码注释里；被跟踪文件遵守大小限制。",
+  "why": {
+    "text": "积极删掉不必要的代码和文档，不留历史包袱和补丁。",
+    "status": "确认"
+  },
+  "directory": "rules/xy-repo-rules",
+  "items": [
+    {
+      "id": "readme-enables-setup",
+      "text": "任何人或 agent 看完 README.md，就能直接上手这个仓库的所有事情。",
+      "status": "确认"
+    },
+    {
+      "id": "clear-names",
+      "text": "目录、文件和变量名含义清楚；除专业词汇外使用简单清楚的英文词，不清楚时改成容易理解的词组。",
+      "status": "确认"
+    },
+    {
+      "id": "separate-responsibilities",
+      "text": "项目、目录和文件之间有合理层级和职责边界，并复用功能。",
+      "status": "确认"
+    },
+    {
+      "id": "docs-near-code",
+      "text": "文档尽量写在代码注释里，不另开文档文件。",
+      "status": "确认"
+    },
+    {
+      "id": "tracked-file-size-limit",
+      "text": "被跟踪文件不超过 100,000 字节；超限文件逐个经用户批准后列入白名单，且不超过 400,000 字节。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "change-scan",
+  "title": "改动清理扫描",
+  "what": "在基准到送审提交的内容改动处定位重复块、重复测试、复杂度和超长文件信号，并给出稳定编号和行范围。",
+  "why": {
+    "text": "改动清理扫描是审查能力中的一项专有本事，审查流程和报告检查都会使用。",
+    "status": "起草"
+  },
+  "directory": "workflow-capabilities/xy-review/change_scan",
+  "items": [
+    {
+      "id": "scan-committed-review-changes",
+      "text": "改动扫描只报基准到送审提交间新出现的问题：同一个问题在基准那一版（按改名对上位置）已经有了就不报；纯改名不扫。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

@@ -1,0 +1,38 @@
+{
+  "id": "publish-to-platform",
+  "title": "发布到平台",
+  "what": "把页面发到我自己的网页平台上，给我一个能打开的链接。",
+  "why": {
+    "text": "图要发出来，我才看得到。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/publish_to_platform",
+  "items": [
+    {
+      "id": "publish-review-page",
+      "text": "功能图能够发布到用户的网页平台，并返回可打开的页面链接。",
+      "status": "确认"
+    },
+    {
+      "id": "stable-map-site-names",
+      "text": "现状图使用稳定的仓库名称，工作区总图使用不同名称，方便分别返回对应页面。",
+      "status": "确认"
+    },
+    {
+      "id": "dated-cleanup-snapshots",
+      "text": "清扫前和清扫后页面分别以本地日期和清扫阶段标识。",
+      "status": "确认"
+    },
+    {
+      "id": "explicit-publish-purpose",
+      "text": "用户可分别选择发布现状图、清扫前图或清扫后图，三种用途产生不同的页面结果。",
+      "status": "确认"
+    },
+    {
+      "id": "reject-invalid-publication",
+      "text": "只有包含可读数据、页面、根功能和仓库名称的完整功能图才能发布。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

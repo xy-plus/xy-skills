@@ -112,7 +112,7 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("出处：", page)
 
     def test_render_does_not_write_a_page_when_the_feature_list_is_invalid(self):
-        feature_path = self.repository / "repo-map" / "features.json"
+        feature_path = self.repository / "repo-map" / "features" / "root.json"
         feature_path.write_text("{}", encoding="utf-8")
         result = run_map_command("render", self.repository, self.output)
         self.assertEqual(result.returncode, 1)

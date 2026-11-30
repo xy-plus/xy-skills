@@ -1,11 +1,14 @@
 """Compare registered cycle imports across a reviewed change."""
-import json
 import subprocess
 
-from .features import features_by_id
+from .features import (
+    feature_map_exists_at_commit,
+    feature_map_path_is_feature_file,
+    features_by_id,
+    load_features_at_commit,
+)
 
 
-FEATURES_PATH = "repo-map/features.json"
 MISSING = object()
 
 
@@ -28,16 +31,12 @@ def _git(repository, *arguments):
 
 
 def _feature_map(repository, commit):
-    result = _run_git(repository, "show", f"{commit}:{FEATURES_PATH}")
-    if result.returncode:
+    if not feature_map_exists_at_commit(repository, commit):
         return None
     try:
-        document = json.loads(result.stdout)
+        return load_features_at_commit(repository, commit)
     except ValueError as error:
-        raise ValueError(f"{commit} 的 {FEATURES_PATH} 不是有效 JSON：{error}") from error
-    if not isinstance(document, dict):
-        raise ValueError(f"{commit} 的 {FEATURES_PATH} 根记录必须是对象")
-    return document
+        raise ValueError(f"{commit} 的功能图无效：{error}") from error
 
 
 def _cycle_imports(document, commit):
@@ -75,9 +74,12 @@ def _first_registration_errors(repository, base, head, old_document, new_documen
     new_without_registry = dict(new_document)
     old_without_registry.pop("existing_cycle_imports", None)
     new_without_registry.pop("existing_cycle_imports", None)
+    only_feature_path_changed = len(changed_paths) == 1 and all(
+        feature_map_path_is_feature_file(path) for path in changed_paths
+    )
     if (
         commits == 1
-        and changed_paths == {FEATURES_PATH}
+        and only_feature_path_changed
         and old_without_registry == new_without_registry
     ):
         return []

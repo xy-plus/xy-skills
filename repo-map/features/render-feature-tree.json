@@ -1,0 +1,173 @@
+{
+  "id": "render-feature-tree",
+  "title": "出图",
+  "what": "把功能清单画成一页可离线查看的功能图，显示理由和批准状态；可切换树图、文字视图并查看详情。",
+  "why": {
+    "text": "功能图用于审核仓库，看实际功能是否与图相符。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/render_feature_tree",
+  "items": [
+    {
+      "id": "offline-map-page",
+      "text": "功能图可作为离线单页查看。",
+      "status": "确认"
+    },
+    {
+      "id": "machine-readable-map-data",
+      "text": "出图同时生成同一张图的机器可读数据文件。",
+      "status": "确认"
+    },
+    {
+      "id": "valid-feature-list-required",
+      "text": "功能清单校验失败时不会写出页面。",
+      "status": "确认"
+    },
+    {
+      "id": "empty-output-required",
+      "text": "只有输出位置为空或不存在时才写出页面。",
+      "status": "确认"
+    },
+    {
+      "id": "phone-friendly-layout",
+      "text": "功能图在手机屏幕上可读，页面内容和详情面板不会横向溢出。",
+      "status": "确认"
+    },
+    {
+      "id": "default-tree-depth",
+      "text": "功能树默认显示根下两层。",
+      "status": "确认"
+    },
+    {
+      "id": "expand-collapse-branches",
+      "text": "用户可展开或收起功能分支。",
+      "status": "确认"
+    },
+    {
+      "id": "adjust-tree-depth",
+      "text": "用户可调整显示层级。",
+      "status": "确认"
+    },
+    {
+      "id": "feature-only-page",
+      "text": "图页只呈现功能层信息，不展开具体实现文件清单。",
+      "status": "确认"
+    },
+    {
+      "id": "feature-context-details",
+      "text": "点击功能可查看名称、上级路径、「要什么」、理由和理由的批准状态。",
+      "status": "起草"
+    },
+    {
+      "id": "list-feature-items",
+      "text": "功能详情列出该功能的独立条目。",
+      "status": "确认"
+    },
+    {
+      "id": "mark-draft-items",
+      "text": "尚待确认的条目标为等你拍板。",
+      "status": "确认"
+    },
+    {
+      "id": "show-total-lines-and-breakdown",
+      "text": "显示总行数及代码、测试、文档、注释构成。",
+      "status": "确认"
+    },
+    {
+      "id": "show-feature-count",
+      "text": "显示功能总数。",
+      "status": "确认"
+    },
+    {
+      "id": "show-proportional-line-bar",
+      "text": "每个功能显示占父功能比例的行数条。",
+      "status": "确认"
+    },
+    {
+      "id": "show-category-line-counts",
+      "text": "每个功能显示代码、测试、文档、注释行数。",
+      "status": "确认"
+    },
+    {
+      "id": "show-usage-relations",
+      "text": "功能节点和详情显示本功能用到及被哪些功能用到。",
+      "status": "确认"
+    },
+    {
+      "id": "python-import-relation-scope",
+      "text": "页面说明「用到」包含 Python import 和路径提及，「互相引用」只算 Python import；其他语言之间的引用没算。",
+      "status": "起草"
+    },
+    {
+      "id": "navigate-related-features",
+      "text": "用户可从关联功能跳转到目标功能详情。",
+      "status": "确认"
+    },
+    {
+      "id": "external-use-labels",
+      "text": "仓外依赖以「外部」标明，并且不会被误当成可点击的仓内功能。",
+      "status": "确认"
+    },
+    {
+      "id": "pending-decision-filter",
+      "text": "筛选待决定项时只显示带有“等你拍板”标记的功能及其上级，其他功能隐藏。",
+      "status": "起草"
+    },
+    {
+      "id": "system-color-scheme",
+      "text": "页面配色会跟随设备的明暗外观设置。",
+      "status": "确认"
+    },
+    {
+      "id": "accessible-branch-control",
+      "text": "辅助技术能识别分支控制的名称和展开状态。",
+      "status": "确认"
+    },
+    {
+      "id": "accessible-pending-filter",
+      "text": "辅助技术能识别待决定筛选状态。",
+      "status": "确认"
+    },
+    {
+      "id": "accessible-detail-close",
+      "text": "辅助技术能识别详情关闭控制名称。",
+      "status": "确认"
+    },
+    {
+      "id": "safe-map-text",
+      "text": "仓库功能文本会作为普通文字显示，不会作为网页代码执行。",
+      "status": "确认"
+    },
+    {
+      "id": "two-views",
+      "text": "页面有图、文字两个视图，可以切换，打开时显示图。",
+      "status": "起草"
+    },
+    {
+      "id": "tree-picture",
+      "text": "图视图把功能画成横向树：根在中间、分支分到左右，箭头从上级指向子功能，不画功能之间的引用。",
+      "status": "起草"
+    },
+    {
+      "id": "picture-encoding",
+      "text": "图里的圆越大表示行数越多（含子功能）；同一颜色属于总图中的同一个仓或单仓图中的同一个顶层分支。",
+      "status": "起草"
+    },
+    {
+      "id": "picture-details",
+      "text": "在图视图点功能，弹出与文字视图相同的详情小窗，页面不跳转。",
+      "status": "起草"
+    },
+    {
+      "id": "picture-zoom",
+      "text": "图视图可放大、缩小和看全图，手机可横向滑动查看。",
+      "status": "起草"
+    },
+    {
+      "id": "show-cycle-marker",
+      "text": "在环里的功能标「互相引用」，详情列出环里的其他功能。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

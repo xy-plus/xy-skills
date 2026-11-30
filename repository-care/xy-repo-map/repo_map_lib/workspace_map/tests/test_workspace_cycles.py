@@ -10,7 +10,12 @@ REPOSITORY_ROOT = next(
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "xy-repo-map" / "repo_map_lib" / "workspace_map" / "tests"))
 import test_workspace as workspace_test  # noqa: E402
-from map_fixture import feature, make_workspace  # noqa: E402
+from map_fixture import (  # noqa: E402
+    feature,
+    make_workspace,
+    read_feature_map,
+    write_feature_map,
+)
 
 
 class WorkspaceCycleTest(unittest.TestCase):
@@ -21,8 +26,7 @@ class WorkspaceCycleTest(unittest.TestCase):
 
     def test_render_prefixes_child_cycle_with_feature_ids(self):
         child = self.workspace / "sub-a"
-        manifest = child / "repo-map" / "features.json"
-        root = json.loads(manifest.read_text(encoding="utf-8"))
+        root = read_feature_map(child)
         root["children"][0].update(directory="lib/part", items=[], children=[])
         root["children"].append(
             feature("peer", "lib/peer", status="确认", children=[], items=[])
@@ -31,7 +35,7 @@ class WorkspaceCycleTest(unittest.TestCase):
             {"from": "part", "to": "peer"},
             {"from": "peer", "to": "part"},
         ]
-        manifest.write_text(json.dumps(root, ensure_ascii=False), encoding="utf-8")
+        write_feature_map(child, root)
         (child / "lib" / "main.py").unlink()
         for feature_id, target_id in (("part", "peer"), ("peer", "part")):
             source = child / "lib" / feature_id / "main.py"

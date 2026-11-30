@@ -1,0 +1,28 @@
+{
+  "id": "workspace-map",
+  "title": "工作区总图",
+  "what": "把主仓和已登记子仓的图接成总图；外部依赖名与其他仓功能目录名唯一匹配时显示为可点关系，未匹配或匹配多个时仍标为外部。",
+  "why": {
+    "text": "在工作区要能看到完整的图，点进每个仓，看到仓与仓之间的关联。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/workspace_map",
+  "items": [
+    {
+      "id": "combine-registered-repositories",
+      "text": "一个工作区总图能够接合主仓和已登记子仓的功能树，并保留各仓层级与对应指标。",
+      "status": "确认"
+    },
+    {
+      "id": "cross-repository-dependencies",
+      "text": "仓间名称唯一匹配的依赖显示为可点关系，未匹配或有歧义的名称仍标为外部。",
+      "status": "确认"
+    },
+    {
+      "id": "require-complete-repository-maps",
+      "text": "没有登记子仓或任一子仓未检出、缺图或校验失败时，总图会停止并指出具体原因。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

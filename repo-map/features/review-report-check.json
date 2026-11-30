@@ -1,0 +1,93 @@
+{
+  "id": "review-report-check",
+  "title": "检查审查报告的格式",
+  "what": "按文件名匹配并校验推导、主审、剃刀和判因报告模板，核对结论与发现；检查主审反向对照的块不重复、need 与同轮推导一致，多块对应项的 blocks 匹配且 merged_text 非空；代码审查还逐条回应扫描命中和清理类别，并拒绝重复 JSON 键。",
+  "why": {
+    "text": "用户决定本次把反向对照并入 S1，并由检查器校验对应结构。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-review/review_report_check",
+  "items": [
+    {
+      "id": "report-type-shape",
+      "text": "按报告文件名检查主审、剃刀、推导和判因报告是否使用对应的固定字段结构。",
+      "status": "确认"
+    },
+    {
+      "id": "reject-invalid-fields",
+      "text": "缺字段、多余字段、错误类型或必填空值会被报告为格式错误。",
+      "status": "确认"
+    },
+    {
+      "id": "reject-template-placeholders",
+      "text": "提交报告时仍保留从模板复制的占位文字会被拒绝。",
+      "status": "确认"
+    },
+    {
+      "id": "reject-duplicate-json-keys",
+      "text": "同一 JSON 对象重复出现同名字段时，报告不能静默采用后一个值。",
+      "status": "确认"
+    },
+    {
+      "id": "main-verdict-matches-findings",
+      "text": "主审报告的结论须与偏离、规范问题和误用问题清单一致。",
+      "status": "确认"
+    },
+    {
+      "id": "razor-verdict-matches-deletions",
+      "text": "剃刀报告结论须与删除清单和标为「改」的扫描命中一致。",
+      "status": "起草"
+    },
+    {
+      "id": "diagnosis-action-format",
+      "text": "判因报告须写出原因，并从规定的后续行动中选择至少一项且不得重复。",
+      "status": "确认"
+    },
+    {
+      "id": "report-check-cli-errors",
+      "text": "无效用法、报告文件读取失败或报告内容无效时返回错误状态并指出原因。",
+      "status": "确认"
+    },
+    {
+      "id": "formal-diagnosis-after-round-three",
+      "text": "正式判因报告只有在该组有第三轮且第三轮至少一份审查不通过时才有效。",
+      "status": "确认"
+    },
+    {
+      "id": "formal-round-history-required",
+      "text": "正式判因前须有三轮有效的主审和剃刀报告、每轮非空送审版本，以及失败轮的处理记录。",
+      "status": "确认"
+    },
+    {
+      "id": "next-group-requires-diagnosis",
+      "text": "新开正式审查组前，上一组必须已有有效判因报告。",
+      "status": "确认"
+    },
+    {
+      "id": "round-three-is-soft-reminder",
+      "text": "正式第三轮不通过时，检查器打印先判因的提醒，但该报告仍返回成功。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-derivation-files",
+      "text": "推导文件按模板校验；审查报告要求同轮存在对应角色的有效推导文件。",
+      "status": "起草"
+    },
+    {
+      "id": "cleanup-report-replies",
+      "text": "代码审查报告必须逐条回应扫描命中，并为工作流程清理清单的每类写出检查范围和结论。",
+      "status": "起草"
+    },
+    {
+      "id": "cleanup-report-rescans-submission",
+      "text": "单独检查代码审查报告时重跑送审扫描，并核对提交、命中和报告回应一致。",
+      "status": "起草"
+    },
+    {
+      "id": "validate-reverse-mapping",
+      "text": "检查主审 mapping.items 非空且块名不重复，need 与同轮 derivation-main.json 一致；多块映射须有匹配的 merges 且 merged_text 非空。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

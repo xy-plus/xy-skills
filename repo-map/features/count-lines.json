@@ -1,0 +1,43 @@
+{
+  "id": "count-lines",
+  "title": "数代码、测试、文档、注释各多少行",
+  "what": "每个功能的代码、测试、文档、注释各多少行，文档多少字。",
+  "why": {
+    "text": "审核时要看每个功能花了多少行，判断配不配得上它的理由、哪里能删。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/count_lines",
+  "items": [
+    {
+      "id": "line-buckets",
+      "text": "按功能分别输出代码、测试、文档和注释的直属及汇总行数，并将不计数的文件归为零行。",
+      "status": "确认"
+    },
+    {
+      "id": "documentation-characters",
+      "text": "另外统计 Markdown 和代码文档注释中的非空白字符，不把普通代码、测试或普通注释算作文档字数。",
+      "status": "确认"
+    },
+    {
+      "id": "unsupported-source",
+      "text": "发现已知但暂不支持计数的源代码文件时，检查会停止并列出路径，避免将代码误算成零行。",
+      "status": "确认"
+    },
+    {
+      "id": "non-text-inputs",
+      "text": "读取候选文件的原始字节以识别 NUL；命中后不解码、不计数、不推导关系。",
+      "status": "确认"
+    },
+    {
+      "id": "invalid-encoding",
+      "text": "普通文本含无效 UTF-8 字节时，仍按替代字符解码并继续统计和推导关系。",
+      "status": "确认"
+    },
+    {
+      "id": "read-failure",
+      "text": "Git 跟踪的文本文件读取失败时，检查会停止并指出该文件路径，不静默漏算。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

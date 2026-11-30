@@ -1,0 +1,48 @@
+{
+  "id": "xy-iron-law",
+  "title": "铁律",
+  "what": "先追到问题本质并改正出错处；把约束做进设计，让误用难发生；代码和文档只保留满足已定要求的内容，并检查更小做法。",
+  "why": {
+    "text": "出了问题要改根因，不要在别处加东西收拾后果。",
+    "status": "确认"
+  },
+  "directory": "rules/xy-iron-law",
+  "items": [
+    {
+      "id": "fix-root-cause",
+      "text": "遇到问题先找本质原因并修正出错处，避免在别处叠加补救。",
+      "status": "确认"
+    },
+    {
+      "id": "make-misuse-difficult",
+      "text": "设计代码、接口和产品时，把关键约束做进设计，让常见误用难以发生。",
+      "status": "确认"
+    },
+    {
+      "id": "justify-each-entity",
+      "text": "每样保留的东西都说明删掉后哪项已定要求会失败，并检查能否用更小做法满足。",
+      "status": "确认"
+    },
+    {
+      "id": "encode-constraints",
+      "text": "尽可能把约束写进代码，使错误输入难以被误用。",
+      "status": "确认"
+    },
+    {
+      "id": "require-explicit-input",
+      "text": "不用缺省值，要显式写清楚；尤其不为兼容旧用法做缺省支持。",
+      "status": "确认"
+    },
+    {
+      "id": "remove-unneeded-work",
+      "text": "积极删除或合并没有实际必要的代码和文档，避免仓库留下历史包袱。",
+      "status": "确认"
+    },
+    {
+      "id": "question-user-premises",
+      "text": "用户的话也不一定对；先判断要求是否合理、是否正确，并考虑更好、更本质的解决方案。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

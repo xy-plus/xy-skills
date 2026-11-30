@@ -1,0 +1,23 @@
+{
+  "id": "assign-files",
+  "title": "每个文件归到哪个功能",
+  "what": "按文件实际服务的功能归属，以便规模统计和使用关系计入对应功能；测试按其断言实际检查的行为确定归属。",
+  "why": {
+    "text": "行数要算到功能头上，先得知道每个文件是谁的。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/assign_files",
+  "items": [
+    {
+      "id": "service-object-ownership",
+      "text": "文件按实际服务的功能放置，每份文件只归一个功能；测试按断言实际检查的行为确定归属。",
+      "status": "起草"
+    },
+    {
+      "id": "code-structure-priority",
+      "text": "代码自身的结构和依赖约束优先；文件放不进它服务的功能层时，归到能容纳它的最近功能层。跨语言实现归入接入层，条目跟着实现；另一语言部分自成模块时才单列子功能。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

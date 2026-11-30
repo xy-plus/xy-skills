@@ -1,0 +1,248 @@
+{
+  "id": "xy-review",
+  "title": "对抗审查",
+  "what": "主审和剃刀各自从上游要求推导问题，再审代码或文档；主审找遗漏和偏离，剃刀找多余内容；主审核对用户可见变化已登记，新增或改写条目与理由状态正确；只有用户批准过的文字标「确认」，报告用脚本校验，三轮未过先判因。",
+  "why": {
+    "text": "用户决定本次把反向对照并入 S1，要求审查者逐块核对对象与推导 need，并判断同一 need 下多块是否应合并。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-review",
+  "items": [
+    {
+      "id": "dual-role-review",
+      "text": "常规审查由主审找遗漏和错误、剃刀找多余项；研究审查只派主审。",
+      "status": "确认"
+    },
+    {
+      "id": "separate-review-context",
+      "text": "同一事项的主审和剃刀各用独立会话，同审多个对象时每个对象另开一对会话。",
+      "status": "确认"
+    },
+    {
+      "id": "shared-review-method",
+      "text": "其他工作流可以沿用主审、剃刀的职责和派法，并使用各自的报告格式和检查器。",
+      "status": "确认"
+    },
+    {
+      "id": "include-review-source",
+      "text": "读对象前只给上游：契约目录、相关原话及原件、短回答的题干和所选选项、被审仓功能图里的相关功能登记；审代码时再给已审 spec。不给对象位置；推导校验通过后再给本轮送审版本。",
+      "status": "确认"
+    },
+    {
+      "id": "recover-short-answer-context",
+      "text": "审查短答时同时核对原题、选项原文、回答和原件位置。",
+      "status": "确认"
+    },
+    {
+      "id": "keep-scope-out-of-brief",
+      "text": "派审说明不替审查者预先下结论，范围判断写进送审规格。",
+      "status": "确认"
+    },
+    {
+      "id": "review-increment-with-code",
+      "text": "新增规格要求标为待审增量，并与相关代码在同一轮送审。",
+      "status": "确认"
+    },
+    {
+      "id": "formal-round-limits",
+      "text": "正式审查按连续分组和轮次归档，每组最多进行三轮。",
+      "status": "确认"
+    },
+    {
+      "id": "preserve-submitted-version",
+      "text": "每轮保存可定位的送审版本，供审查者和后续判因者复核。",
+      "status": "确认"
+    },
+    {
+      "id": "review-spec-splitting",
+      "text": "规格审查判断拆分是否足够清楚，并检查过度拆分和共享上下文损失。",
+      "status": "确认"
+    },
+    {
+      "id": "review-code-independently",
+      "text": "代码由主审和剃刀分别审查，双方都通过后才进入下一步。",
+      "status": "确认"
+    },
+    {
+      "id": "validate-feature-map",
+      "text": "被审仓有功能图时，审查前运行图检查，检查失败即阻断审查。",
+      "status": "确认"
+    },
+    {
+      "id": "trace-reasons-to-source",
+      "text": "新增或改写的理由和条目，只有用户批准过的文字才标「确认」，其余标「起草」。",
+      "status": "起草"
+    },
+    {
+      "id": "protect-report-destination",
+      "text": "写报告前确认路径和文件名符合轮次约定，目标已存在时不覆盖。",
+      "status": "确认"
+    },
+    {
+      "id": "keep-review-read-only",
+      "text": "审查者只读审查对象和工作树，不直接修改被审对象。",
+      "status": "确认"
+    },
+    {
+      "id": "use-only-upstream-evidence",
+      "text": "审查结论以用户原话和已审规格为上游，其他会话的转述回原件核实。",
+      "status": "确认"
+    },
+    {
+      "id": "compare-docs-with-code",
+      "text": "文档审查必须与实际代码互相核对。",
+      "status": "确认"
+    },
+    {
+      "id": "inspect-root-cause",
+      "text": "主审从用户真正要求和实际故障根源判断实现是否偏离，并查找更清楚的整体结构。",
+      "status": "确认"
+    },
+    {
+      "id": "check-misuse-paths",
+      "text": "主审检查正确用法是否容易执行，以及误用能否被设计挡住或当场报错。",
+      "status": "确认"
+    },
+    {
+      "id": "justify-retained-entities",
+      "text": "每项保留内容都说明它服务的已定要求、完成程度和实际收益依据。",
+      "status": "确认"
+    },
+    {
+      "id": "ask-on-partial-results",
+      "text": "部分完成、收益依据不足或会改变用户可见行为的事项交给用户决定。",
+      "status": "确认"
+    },
+    {
+      "id": "compare-cost-and-alternatives",
+      "text": "保留建议对照实际收益、维护代价以及不做或只改说明的较小做法。",
+      "status": "确认"
+    },
+    {
+      "id": "preserve-used-old-entities",
+      "text": "剃刀审查既有实现及其替代物，并从实际使用入口判断旧内容是否仍在用。",
+      "status": "确认"
+    },
+    {
+      "id": "let-tests-follow-behavior",
+      "text": "测试和说明跟随它们覆盖或描述的行为，不单独作为保留该行为的理由。",
+      "status": "确认"
+    },
+    {
+      "id": "reuse-existing-implementations",
+      "text": "逐项检查仓库、依赖和已有技能是否已有可复用实现，避免重复承担同一职责。",
+      "status": "确认"
+    },
+    {
+      "id": "reasons-not-proof-of-need",
+      "text": "用户原话说明目标，但不自动证明每项实现都有必要。",
+      "status": "确认"
+    },
+    {
+      "id": "gate-unapproved-increments",
+      "text": "待审规格增量须追溯原话和推导，增量被删时其实现不能通过。",
+      "status": "确认"
+    },
+    {
+      "id": "dont-retain-for-research",
+      "text": "研究阶段曾需要某项产出，不单独构成长期保留理由。",
+      "status": "确认"
+    },
+    {
+      "id": "check-all-repo-rules",
+      "text": "主审逐条对照仓库规范，记录每条是否发现问题。",
+      "status": "确认"
+    },
+    {
+      "id": "standard-reports-and-conclusion",
+      "text": "主审、剃刀和判因分别交结构固定的报告，结论与报告清单保持一致。",
+      "status": "确认"
+    },
+    {
+      "id": "exact-rule-quotes",
+      "text": "主审或剃刀引用铁律、仓库规范时逐字引用对应条款。",
+      "status": "确认"
+    },
+    {
+      "id": "verify-review-findings",
+      "text": "收到审查报告后核验发现和证据，成立后按决定实施，不成立时附依据回应。",
+      "status": "确认"
+    },
+    {
+      "id": "ask-on-visible-changes",
+      "text": "规格外改动若改变用户行为、用法或用户规则，先交用户决定；无来源支持的改动删除。",
+      "status": "确认"
+    },
+    {
+      "id": "implement-and-report-decisions",
+      "text": "按审查决定实施修改，并汇报删除、回应、待决定事项和行数变化。",
+      "status": "确认"
+    },
+    {
+      "id": "diagnose-after-third-failure",
+      "text": "正式审查第三轮仍不通过时，先判因再开下一组，不得开第四轮。",
+      "status": "确认"
+    },
+    {
+      "id": "classify-review-failures",
+      "text": "判因后按问题过大、同类反复、需求分歧或审查有误选择后续走法。",
+      "status": "确认"
+    },
+    {
+      "id": "user-split-decision",
+      "text": "拆分若改变用户行为、用法或用户规则，先由用户决定；纯实现拆分可按判因直接进行。",
+      "status": "确认"
+    },
+    {
+      "id": "diagnosis-content-not-machine-judged",
+      "text": "判因报告写出失败原因和后续行动；工具只查报告格式，不判定原因与证据是否成立。",
+      "status": "确认"
+    },
+    {
+      "id": "rerun-regression-cases",
+      "text": "审查规则修改后重跑固定案例，确认规则变化没有让既有审查结果退步。",
+      "status": "确认"
+    },
+    {
+      "id": "stop-hook-regression-case",
+      "text": "回归案例要求三次成对审查都把安装全局 Stop hook 的用户可见变化交给用户决定。",
+      "status": "确认"
+    },
+    {
+      "id": "duplicate-key-regression-case",
+      "text": "回归案例要求审查报告和决定输入拒绝重复 JSON 键，且复用已有的重复键检查。",
+      "status": "确认"
+    },
+    {
+      "id": "derive-before-review",
+      "text": "主审和剃刀读对象前各自只从用户原话和已审 spec 推出最少要求与根，再对照对象；代码和文档同一审法。",
+      "status": "起草"
+    },
+    {
+      "id": "review-feature-map-changes",
+      "text": "主审核对用户可见变化已登记，新增或改写条目与理由状态正确；只有用户批准过的文字标「确认」。",
+      "status": "起草"
+    },
+    {
+      "id": "answer-cleanup-hits",
+      "text": "代码审查的剃刀逐条回应扫描命中，选择修改、保留或交用户决定并说明理由。",
+      "status": "起草"
+    },
+    {
+      "id": "record-cleanup-category-conclusions",
+      "text": "代码审查的剃刀按工作流程清理清单的每类记录看过的地方和结论。",
+      "status": "起草"
+    },
+    {
+      "id": "reverse-map-object-blocks",
+      "text": "主审逐块对照对象与推导 need；同一 need 对上多块时先写出合成后的写法，再判断是否同根合并。",
+      "status": "起草"
+    }
+  ],
+  "children": [
+    "review-report-check",
+    "rule-quote-check",
+    "stuck-loop-audit",
+    "change-scan"
+  ]
+}

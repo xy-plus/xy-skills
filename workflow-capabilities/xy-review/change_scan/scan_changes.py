@@ -23,6 +23,9 @@ from repo_map_lib.map_data import file_category_with_skip  # noqa: E402
 from repo_map_lib.validate_feature_list.cycle_imports import (  # noqa: E402
     cycle_registry_change_errors,
 )
+from repo_map_lib.validate_feature_list.features import (  # noqa: E402
+    feature_map_exists_at_commit,
+)
 from repo_map_lib.skip_paths.skip_paths import is_skipped_path, read_skip_paths  # noqa: E402
 
 
@@ -823,7 +826,9 @@ def _scan_hits(repository, tracked, regular_files, skip_paths, changed):
 def scan_repository(repository_value, base_value):
     repository, base, head = _repository_and_revision(repository_value, base_value)
     tracked, regular_files = _regular_tracked_paths(repository)
-    if "repo-map/features.json" in tracked:
+    if feature_map_exists_at_commit(repository, base) or feature_map_exists_at_commit(
+        repository, head
+    ):
         try:
             cycle_registry_errors = cycle_registry_change_errors(
                 repository, base, head

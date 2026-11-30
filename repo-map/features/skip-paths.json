@@ -1,0 +1,33 @@
+{
+  "id": "skip-paths",
+  "title": "整块跳过的路径",
+  "what": "`repo-map/skip.json` 里的路径所含内容不计行数和文档字数、不推导出站关系，也不参加清扫审查；未跳过的文件导入或提及这些路径时，关系仍照常显示。",
+  "why": {
+    "text": "有些内容（比如实验记录）不需要参与优化，要能整块跳过。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/skip_paths",
+  "items": [
+    {
+      "id": "required-skip-list",
+      "text": "每个仓库都必须显式提供跳过名单；空名单表示没有路径要排除，缺少名单时检查会报错。",
+      "status": "确认"
+    },
+    {
+      "id": "safe-skip-paths",
+      "text": "跳过项必须是安全、互不重复且确实含有被跟踪文件的仓内文件路径或目录路径。",
+      "status": "确认"
+    },
+    {
+      "id": "skip-content",
+      "text": "名单命中的内容不计代码、测试、文档或文档字数，不读取其内容、不从中推导出站关系，也不参加清扫审查；未跳过文件指向它的关系仍保留。",
+      "status": "确认"
+    },
+    {
+      "id": "skip-approval-fingerprint",
+      "text": "跳过内容及名单的格式变化不改变功能认可指纹，避免这些内容的改动触发重复清扫。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

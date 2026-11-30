@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,11 @@ sys.path.insert(0, str(REPOSITORY_CARE / "tests"))
 sys.path.insert(0, str(XY_CLEANUP_DIRECTORY / "feature_cards"))
 sys.path.insert(0, str(XY_CLEANUP_DIRECTORY / "decision_page"))
 
-from map_fixture import make_cleanup_repo  # noqa: E402
+from map_fixture import (  # noqa: E402
+    make_cleanup_repo,
+    read_feature_map,
+    write_feature_map,
+)
 import decision_page  # noqa: E402
 import feature_cards  # noqa: E402
 
@@ -380,10 +385,9 @@ class FeatureCardsTest(unittest.TestCase):
     def test_approved_changed_what_shows_its_previous_wording(self):
         self._commit_repository("初始提交")
         self._record_and_commit("全部", "认可全图")
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         document["children"][0]["what"] = "现在的 alpha 功能说明。"
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("改写 alpha 说明")
 
         result = self.run_cards([card("alpha")], scope=("alpha",), review="变过的")
@@ -395,22 +399,65 @@ class FeatureCardsTest(unittest.TestCase):
             ["要什么\t现在的 alpha 功能说明。", "原来\t提供 alpha 功能。"],
         )
 
+    def test_cards_read_approved_wording_across_single_file_to_split_migration(self):
+        self._commit_repository("初始提交")
+        document = self._features()
+        shutil.rmtree(self.repository / "repo-map" / "features")
+        legacy_path = self.repository / "repo-map" / "features.json"
+        legacy_path.write_text(
+            json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        self._commit_repository("旧单文件认可快照")
+        legacy_commit = subprocess.run(
+            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        approved_path = self.repository / "repo-map" / "approved.json"
+        approved_path.write_text(
+            json.dumps(
+                {
+                    feature_id: legacy_commit
+                    for feature_id in ("root", "alpha", "beta")
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self._commit_repository("记录旧快照认可提交")
+        self._save_features(document)
+        document["children"][0]["what"] = "新布局下的 alpha 功能说明。"
+        self._save_features(document)
+        self._commit_repository("迁移并更新 alpha 说明")
+
+        result = self.run_cards([card("alpha")], scope=("alpha",), review="变过的")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            self.first_decision_item()["lines"][:2],
+            [
+                "要什么\t新布局下的 alpha 功能说明。",
+                "原来\t提供 alpha 功能。",
+            ],
+        )
+
     def test_approved_draft_items_are_listed_after_front_lines_with_previous_wording(self):
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         alpha = document["children"][0]
         alpha["items"].append(
             {"id": "extra", "text": "提供 alpha 附加能力。", "status": "确认"}
         )
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("初始提交")
         self._record_and_commit("全部", "认可全图")
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         alpha = document["children"][0]
         alpha["items"][0]["text"] = "提供新版 alpha 功能。"
         alpha["items"][0]["status"] = "起草"
         alpha["items"][1]["status"] = "起草"
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("更新 alpha 草稿")
 
         value = card(
@@ -439,13 +486,12 @@ class FeatureCardsTest(unittest.TestCase):
     def test_approved_draft_reason_and_changes_are_in_the_details(self):
         self._commit_repository("初始提交")
         self._record_and_commit("全部", "认可全图")
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         document["children"][0]["why"] = {
             "text": "alpha 让用户更快完成工作。",
             "status": "起草",
         }
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("改写 alpha 理由")
 
         result = self.run_cards(
@@ -470,8 +516,7 @@ class FeatureCardsTest(unittest.TestCase):
         )
 
     def test_unapproved_draft_items_are_folded_in_the_details(self):
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         alpha = document["children"][0]
         alpha["why"] = {
             "text": "让 alpha 易于使用。",
@@ -481,7 +526,7 @@ class FeatureCardsTest(unittest.TestCase):
             {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"},
             {"id": "extra", "text": "提供 alpha 附加能力。", "status": "起草"},
         ]
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("起草 alpha 条目")
 
         result = self.run_cards(
@@ -506,12 +551,11 @@ class FeatureCardsTest(unittest.TestCase):
         )
 
     def test_front_contains_what_and_usage_without_unapproved_drafts(self):
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         document["children"][0]["items"] = [
             {"id": "core", "text": "起草中的 alpha 核心能力。", "status": "起草"}
         ]
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("起草 alpha 条目")
 
         result = self.run_cards([card("alpha")], scope=("alpha",), review="全部")
@@ -525,8 +569,7 @@ class FeatureCardsTest(unittest.TestCase):
         self.assertNotIn("起草中的 alpha 核心能力。", "\n".join(item["lines"]))
 
     def test_details_summarize_and_list_card_evidence(self):
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         alpha = document["children"][0]
         alpha["why"] = {
             "text": "让 alpha 有用。",
@@ -535,7 +578,7 @@ class FeatureCardsTest(unittest.TestCase):
         alpha["items"] = [
             {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"}
         ]
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("起草 alpha 内容")
         value = card(
             "alpha",
@@ -607,10 +650,9 @@ class FeatureCardsTest(unittest.TestCase):
     def test_page_top_counts_plan_reasons_in_first_seen_order(self):
         self._commit_repository("初始提交")
         self._record_and_commit("alpha", "认可 alpha")
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         document["children"][0]["what"] = "改过的 alpha 说明。"
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("改 alpha 说明")
 
         result = self.run_cards(self.default_cards(), review="变过的")
@@ -760,11 +802,16 @@ class FeatureCardsTest(unittest.TestCase):
     def _commit_repository(self, message):
         self._commit_repository_at(self.repository, message)
 
+    def _features(self, repository=None):
+        return read_feature_map(repository or self.repository)
+
+    def _save_features(self, document, repository=None):
+        write_feature_map(repository or self.repository, document)
+
     def _set_used_by_repositories(self, repositories):
-        manifest = self.repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = self._features()
         document["used_by_repositories"] = repositories
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        self._save_features(document)
         self._commit_repository("登记反查仓")
 
     @staticmethod
@@ -774,8 +821,7 @@ class FeatureCardsTest(unittest.TestCase):
 
     @staticmethod
     def _add_alpha_child_feature(repository):
-        manifest = repository / "repo-map" / "features.json"
-        document = json.loads(manifest.read_text(encoding="utf-8"))
+        document = read_feature_map(repository)
         alpha = document["children"][0]
         alpha["children"] = [
             {
@@ -797,7 +843,7 @@ class FeatureCardsTest(unittest.TestCase):
                 "children": [],
             }
         ]
-        manifest.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+        write_feature_map(repository, document)
         child_file = repository / "alpha" / "child" / "main.py"
         child_file.parent.mkdir(parents=True)
         child_file.write_text("value = 3\n", encoding="utf-8")

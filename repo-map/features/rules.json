@@ -1,0 +1,15 @@
+{
+  "id": "rules",
+  "title": "定规矩",
+  "what": "AI 做事都守铁律；动仓库时还守仓库规范。",
+  "why": {
+    "text": "AI 写东西爱打补丁、爱多加东西，得有底线管住。",
+    "status": "确认"
+  },
+  "directory": "rules",
+  "items": [],
+  "children": [
+    "xy-iron-law",
+    "xy-repo-rules"
+  ]
+}

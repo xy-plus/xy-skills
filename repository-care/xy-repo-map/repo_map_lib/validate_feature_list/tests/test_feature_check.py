@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import unittest
 
@@ -16,7 +17,9 @@ from map_fixture import (  # noqa: E402
     feature,
     make_repo,
     root_feature as make_root_feature,
+    write_feature_map,
 )
+from repo_map_lib.validate_feature_list.features import load_features  # noqa: E402
 
 
 def confirmed_feature(*args, **kwargs):
@@ -55,7 +58,7 @@ class FeatureCheckBase(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
 
     def set_features(self, root):
-        self.write("repo-map/features.json", json.dumps(root, ensure_ascii=False))
+        write_feature_map(self.repo, root)
         subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
 
     def check(self):
@@ -415,17 +418,17 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_rejects_duplicate_json_keys_in_feature_list(self):
         self.write(
-            "repo-map/features.json",
+            "repo-map/features/root.json",
             '{"id":"root","id":"other","title":"示例","what":"说明",'
             '"why":{"text":"理由","status":"起草"},'
             '"directory":"","subrepositories":[],"external_dependencies":[],'
-            '"children":[],"items":[]}',
+            '"existing_cycle_imports":[],"children":[],"items":[]}',
         )
 
         result = self.check()
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("无法读取 repo-map/features.json", result.stdout + result.stderr)
+        self.assertIn("无法读取 repo-map/features/root.json", result.stdout + result.stderr)
         self.assertIn("重复键：id", result.stdout + result.stderr)
 
     def test_rejects_entries_as_an_unknown_feature_field(self):
@@ -453,6 +456,7 @@ class FeatureCheckTest(FeatureCheckBase):
         for key in ("what", "subrepositories", "external_dependencies"):
             with self.subTest(key=key):
                 self.assertIn(f"根功能缺少键 {key}", output)
+
 
     def test_requires_items_on_root_and_child_features(self):
         root = empty_root_feature()
@@ -868,3 +872,140 @@ class FeatureCheckTest(FeatureCheckBase):
         for suffix in suffixes:
             with self.subTest(suffix=suffix):
                 self.assertIn(f"legacy{suffix}", result.stdout + result.stderr)
+
+
+class SplitFeatureLayoutTest(FeatureCheckBase):
+    def feature_document(self, feature_id, directory, children=(), root=False):
+        document = {
+            "id": feature_id,
+            "title": feature_id,
+            "what": f"提供 {feature_id}。",
+            "why": {"text": "说明理由。", "status": "确认"},
+            "directory": directory,
+            "items": [],
+            "children": list(children),
+        }
+        if root:
+            document.update(
+                {
+                    "subrepositories": [],
+                    "external_dependencies": [],
+                    "existing_cycle_imports": [],
+                }
+            )
+        return document
+
+    def write_feature_file(self, filename, document):
+        self.write(
+            f"repo-map/features/{filename}",
+            json.dumps(document, ensure_ascii=False),
+        )
+
+    def layout_errors(self):
+        _features, _order, errors = load_features(self.repo, ["README.md"])
+        return "\n".join(errors)
+
+    def test_rejects_a_missing_features_directory(self):
+        shutil.rmtree(self.repo / "repo-map" / "features")
+
+        errors = self.layout_errors()
+
+        self.assertIn("repo-map/features/ 目录", errors)
+
+    def test_rejects_an_empty_features_directory(self):
+        shutil.rmtree(self.repo / "repo-map" / "features")
+        (self.repo / "repo-map" / "features").mkdir()
+
+        errors = self.layout_errors()
+
+        self.assertIn("repo-map/features/ 目录", errors)
+
+    def test_rejects_non_json_entries_in_features_directory(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", root=True),
+        )
+        self.write("repo-map/features/notes.txt", "not a feature\n")
+
+        errors = self.layout_errors()
+
+        self.assertIn("notes.txt", errors)
+
+    def test_rejects_a_feature_filename_that_differs_from_its_id(self):
+        self.write_feature_file(
+            "other.json",
+            self.feature_document("root", "", root=True),
+        )
+
+        errors = self.layout_errors()
+
+        self.assertIn("other.json", errors)
+
+    def test_rejects_a_child_without_a_feature_file(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", ["missing"], root=True),
+        )
+
+        errors = self.layout_errors()
+
+        self.assertIn("root.json", errors)
+        self.assertIn("missing", errors)
+
+    def test_rejects_an_orphan_feature_file(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", root=True),
+        )
+        self.write_feature_file(
+            "orphan.json",
+            self.feature_document("orphan", "orphan"),
+        )
+
+        errors = self.layout_errors()
+
+        self.assertIn("orphan.json", errors)
+
+    def test_rejects_multiple_root_features(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", root=True),
+        )
+        self.write_feature_file(
+            "second.json",
+            self.feature_document("second", "", root=True),
+        )
+
+        errors = self.layout_errors()
+
+        self.assertIn("second.json", errors)
+
+    def test_rejects_a_cycle_between_feature_files(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", ["alpha"], root=True),
+        )
+        self.write_feature_file(
+            "alpha.json",
+            self.feature_document("alpha", "alpha", ["beta"]),
+        )
+        self.write_feature_file(
+            "beta.json",
+            self.feature_document("beta", "beta", ["alpha"]),
+        )
+
+        errors = self.layout_errors()
+
+        self.assertIn("alpha.json", errors)
+        self.assertIn("环", errors)
+
+    def test_rejects_a_legacy_single_file_in_the_working_tree(self):
+        self.write_feature_file(
+            "root.json",
+            self.feature_document("root", "", root=True),
+        )
+        self.write("repo-map/features.json", "{}\n")
+
+        errors = self.layout_errors()
+
+        self.assertIn("repo-map/features.json", errors)

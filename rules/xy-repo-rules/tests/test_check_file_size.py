@@ -4,9 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 
 
 CHECKER = Path(__file__).resolve().parents[1] / "check_file_size.py"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 ALLOWLIST_REASON = "用于测试的批准理由"
 
 
@@ -348,6 +350,16 @@ class CheckFileSizeTests(unittest.TestCase):
         diagnostic = result.stdout + result.stderr
         self.assertEqual(result.returncode, 2, diagnostic)
         self.assertIn("--repo", diagnostic)
+
+    def test_xy_skills_repository_passes_its_own_file_size_check(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(CHECKER), "--repo", str(REPOSITORY_ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 if __name__ == "__main__":
     unittest.main()

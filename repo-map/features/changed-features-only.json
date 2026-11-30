@@ -1,0 +1,68 @@
+{
+  "id": "changed-features-only",
+  "title": "只审变过的功能",
+  "what": "重复清扫时默认只审上次认可后新增或变过的功能，并给出上次认可的提交。",
+  "why": {
+    "text": "重复清扫时，按上次认可的提交到最新提交之间的改动，确定哪些功能需要重审。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-cleanup/changed_features_only",
+  "items": [
+    {
+      "id": "review-changed-features",
+      "text": "重复清扫时按功能登记和直属文件从上次认可提交到当前提交的变化，只列发生变化的功能。",
+      "status": "确认"
+    },
+    {
+      "id": "choose-review-scope",
+      "text": "每次明确指定仓库和审查范围，可选一个或多个功能或全部；选上级功能时连同所有子功能，重复或未知范围会先报错。",
+      "status": "确认"
+    },
+    {
+      "id": "force-full-review",
+      "text": "用户要求重审时，可忽略认可指纹变化筛选并重新列出所选范围内的全部功能。",
+      "status": "确认"
+    },
+    {
+      "id": "record-approved-state",
+      "text": "审查完成后，根据决定清单和完整回答记录所答功能当时的提交，保留其他有效记录并删除已不存在的功能记录。记录本分支改动涉及的已答功能；主线带来的改动保留原认可并留到下次清扫，选择「留，下次还问我」时删除旧认可。",
+      "status": "起草"
+    },
+    {
+      "id": "record-prefix-primary-checkout-name",
+      "text": "record 的决定标题前缀使用主检出仓名。",
+      "status": "起草"
+    },
+    {
+      "id": "merge-mainline-without-rebase",
+      "text": "出页后只把主线合并进清扫分支，不变基。",
+      "status": "起草"
+    },
+    {
+      "id": "block-draft-approval",
+      "text": "要记录为已认可的功能，理由和每个条目的状态都须为「确认」；仍为「起草」时拒绝记录，留到下次的功能除外。",
+      "status": "起草"
+    },
+    {
+      "id": "validate-approval-record",
+      "text": "认可记录必须是仓库内有效的普通 JSON 文件，键不重复，值为 40 位小写完整提交号且是当前 HEAD 的祖先；无效时明确报错。",
+      "status": "确认"
+    },
+    {
+      "id": "show-approval-commit",
+      "text": "计划逐项显示该功能上次认可时的提交；无记录时显示“无”，无效或不在当前历史中的记录拒绝生成计划。",
+      "status": "起草"
+    },
+    {
+      "id": "plan-cycle-features",
+      "text": "在环里的功能即使没变过也进清扫计划。",
+      "status": "起草"
+    },
+    {
+      "id": "plan-requires-tracked-cleanliness",
+      "text": "计划要求已跟踪文件没有改动；未跟踪文件不影响计划。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

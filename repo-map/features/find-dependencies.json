@@ -1,0 +1,38 @@
+{
+  "id": "find-dependencies",
+  "title": "看出功能之间谁用到谁",
+  "what": "识别仓内 Python 导入、代码或文档中的文件路径和功能目录名提及，以及已声明外部依赖的使用关系。",
+  "why": {
+    "text": "有些功能和规范会被许多地方依赖，但关系不容易看出来。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/find_dependencies",
+  "items": [
+    {
+      "id": "python-import-links",
+      "text": "仓内 Python 导入能够显示为功能之间的使用关系。",
+      "status": "确认"
+    },
+    {
+      "id": "file-path-mentions",
+      "text": "代码或文档提到仓内文件位置时，功能图能够显示相应的关联。",
+      "status": "确认"
+    },
+    {
+      "id": "feature-name-mentions",
+      "text": "代码或文档单独提到有直属文件功能的目录名时，功能图能够显示相应关联；写在路径里的目录名不单独建立关系。",
+      "status": "起草"
+    },
+    {
+      "id": "external-name-mentions",
+      "text": "代码或文档提到仓库声明的外部依赖时，功能图能够显示该外部使用关系。",
+      "status": "确认"
+    },
+    {
+      "id": "product-import-cycles",
+      "text": "产品代码的 Python import 在功能之间连成环时标出来；测试文件里的 import 不算。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}

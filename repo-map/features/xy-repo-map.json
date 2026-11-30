@@ -1,0 +1,62 @@
+{
+  "id": "xy-repo-map",
+  "title": "仓库功能图",
+  "what": "让审核者对照功能意图、理由批准状态和当前实现，发现偏差、过期或不值得保留的功能。",
+  "why": {
+    "text": "以后审核，就是看仓库实际情况和图的情况，功能多了应该删掉或更新图。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map",
+  "items": [
+    {
+      "id": "map-data-output",
+      "text": "按仓库当前状态生成机器可读的功能图数据，供功能页面和清扫审查读取。",
+      "status": "确认"
+    },
+    {
+      "id": "check-arguments",
+      "text": "仓库检查命令必须接收明确给出的绝对 Git 仓根；参数错误与清单或仓库检查错误返回不同状态。",
+      "status": "确认"
+    },
+    {
+      "id": "subrepository-boundaries",
+      "text": "检查嵌套 Git 仓边界：拒绝不支持或登记不当的子仓，只把符合忽略规则且已登记的独立子仓排除在本仓图外。",
+      "status": "确认"
+    },
+    {
+      "id": "primary-checkout-name",
+      "text": "从链接工作树出图时，根功能仍使用主检出目录名。",
+      "status": "确认"
+    },
+    {
+      "id": "waiting-marker",
+      "text": "理由标「确认」时页面显示「你确认过」；标「起草」时显示「AI 起草 · 等你拍板」，有起草条目的功能也显示「等你拍板」。",
+      "status": "起草"
+    },
+    {
+      "id": "draft-ai-written-items",
+      "text": "AI 新写或改写的理由和条目在用户批准前标「起草」，批准后改为「确认」。",
+      "status": "起草"
+    },
+    {
+      "id": "owner-wording",
+      "text": "「要什么」和条目照当面讲给仓库主人听的说法写，用他叫得出的名字。",
+      "status": "起草"
+    },
+    {
+      "id": "rewrite-hard-to-read",
+      "text": "已有的「要什么」和条目读着不顺就改写得更好读，说不出好在哪的不动。",
+      "status": "起草"
+    }
+  ],
+  "children": [
+    "validate-feature-list",
+    "assign-files",
+    "count-lines",
+    "skip-paths",
+    "find-dependencies",
+    "render-feature-tree",
+    "workspace-map",
+    "publish-to-platform"
+  ]
+}

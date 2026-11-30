@@ -14,11 +14,10 @@ REPOSITORY_CARE = REPOSITORY_ROOT / "repository-care"
 XY_CLEANUP_DIRECTORY = REPOSITORY_CARE / "xy-cleanup"
 DECISION_PAGE_DIRECTORY = XY_CLEANUP_DIRECTORY / "decision_page"
 APPROVED_RELATIVE_PATH = "repo-map/approved.json"
-FEATURES_RELATIVE_PATH = "repo-map/features.json"
 SKIP_RELATIVE_PATH = "repo-map/skip.json"
 APPROVED_VALUE = re.compile(r"^[0-9a-f]{40}$")
 REASK_OPTION = "留，下次还问我"
-EXCLUDED_PATHS = {FEATURES_RELATIVE_PATH, APPROVED_RELATIVE_PATH, SKIP_RELATIVE_PATH}
+EXCLUDED_PATHS = {APPROVED_RELATIVE_PATH, SKIP_RELATIVE_PATH}
 sys.path.insert(0, str(REPOSITORY_ROOT))
 sys.path.insert(0, str(REPOSITORY_CARE / "xy-repo-map"))
 sys.path.insert(0, str(REPOSITORY_CARE))
@@ -28,7 +27,9 @@ from decision_page import validate_answers, validate_decisions  # noqa: E402
 from json_validation import object_without_duplicate_keys  # noqa: E402
 from repo_map_lib.validate_feature_list.features import (  # noqa: E402
     _safe_relative_path,
+    feature_map_path_is_feature_file,
     load_features,
+    load_features_at_commit,
 )
 from repo_map_lib.git_repository import (  # noqa: E402
     ArgumentError,
@@ -217,10 +218,7 @@ def validate_scope(data, scope, option_name):
 
 
 def _feature_snapshot(repository, commit):
-    content = _read_commit_file(repository, commit, FEATURES_RELATIVE_PATH)
-    if content is None:
-        raise ValueError(f"{commit} 中没有 {FEATURES_RELATIVE_PATH}")
-    document = _read_json_text(content, f"{commit} 中的功能图")
+    document = load_features_at_commit(repository, commit)
     if not isinstance(document, dict) or not isinstance(document.get("id"), str):
         raise ValueError(f"{commit} 中的功能图根记录无效")
 
@@ -370,7 +368,7 @@ def _diff_records(repository, old_commit, head):
 
 
 def _is_excluded(path, old_skip, current_skip):
-    if path in EXCLUDED_PATHS:
+    if path in EXCLUDED_PATHS or feature_map_path_is_feature_file(path):
         return True
     return any(
         path == skipped or (skipped.endswith("/") and path.startswith(skipped))

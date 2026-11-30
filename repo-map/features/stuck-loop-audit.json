@@ -1,0 +1,23 @@
+{
+  "id": "stuck-loop-audit",
+  "title": "三轮没过要停下来找原因",
+  "what": "非正式改测循环按各目录最大的记录轮号检查判因文件；达到三轮且缺少有效判因时报告问题。目录参数缺失或路径不是目录时以用法错误退出。",
+  "why": {
+    "text": "反复改同一处却不过，多半是方向错了，继续改只是空转。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities/xy-review/stuck_loop_audit",
+  "items": [
+    {
+      "id": "audit-informal-report-rounds",
+      "text": "非正式改测循环按各目录最大的记录轮号检查，达到三轮且缺少有效判因时报告问题。",
+      "status": "确认"
+    },
+    {
+      "id": "audit-cli-usage-errors",
+      "text": "目录参数缺失或路径不是目录时以用法错误退出。",
+      "status": "确认"
+    }
+  ],
+  "children": []
+}

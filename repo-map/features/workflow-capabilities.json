@@ -1,0 +1,16 @@
+{
+  "id": "workflow-capabilities",
+  "title": "流程配套能力",
+  "what": "标准工作流程复用需求澄清、审查和任务跟踪能力；需求澄清也可单独调用。",
+  "why": {
+    "text": "这些本事流程里都要用；需求澄清我有时也直接单独用。",
+    "status": "确认"
+  },
+  "directory": "workflow-capabilities",
+  "items": [],
+  "children": [
+    "sync-think",
+    "xy-review",
+    "xy-goal"
+  ]
+}

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,53 @@ def empty_root_feature():
     )
 
 
+def write_feature_map(repository, feature_tree):
+    """把嵌套测试树写成每个功能一份文件。"""
+    map_directory = Path(repository) / "repo-map"
+    legacy_path = map_directory / "features.json"
+    if legacy_path.exists():
+        legacy_path.unlink()
+    feature_directory = map_directory / "features"
+    if feature_directory.exists():
+        shutil.rmtree(feature_directory)
+    feature_directory.mkdir(parents=True)
+
+    pending = [feature_tree]
+    while pending:
+        feature = pending.pop()
+        children = feature.get("children", [])
+        document = {**feature, "children": [child["id"] for child in children]}
+        path = feature_directory / f"{feature['id']}.json"
+        path.write_text(
+            json.dumps(document, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        pending.extend(reversed(children))
+
+
+def read_feature_map(repository):
+    """把拆分测试文件读回功能图的嵌套形状。"""
+    feature_directory = Path(repository) / "repo-map" / "features"
+    documents = {
+        path.stem: json.loads(path.read_text(encoding="utf-8"))
+        for path in feature_directory.glob("*.json")
+    }
+
+    def assemble(feature_id):
+        feature = dict(documents[feature_id])
+        feature["children"] = [assemble(child_id) for child_id in feature["children"]]
+        return feature
+
+    roots = [
+        feature_id
+        for feature_id in documents
+        if not any(feature_id in document["children"] for document in documents.values())
+    ]
+    if len(roots) != 1:
+        raise ValueError(f"fixture needs one root, found {roots}")
+    return assemble(roots[0])
+
+
 def make_repo(test_case, files, feature_tree):
     temporary = tempfile.TemporaryDirectory()
     test_case.addCleanup(temporary.cleanup)
@@ -145,12 +193,10 @@ def _make_repository(repository, files, feature_tree):
         path = repository / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
-    feature_path = repository / "repo-map" / "features.json"
-    feature_path.parent.mkdir(parents=True, exist_ok=True)
-    feature_path.write_text(
-        json.dumps(feature_tree, ensure_ascii=False), encoding="utf-8"
-    )
-    skip_path = feature_path.parent / "skip.json"
+    map_directory = repository / "repo-map"
+    map_directory.mkdir(parents=True, exist_ok=True)
+    write_feature_map(repository, feature_tree)
+    skip_path = map_directory / "skip.json"
     if not skip_path.exists():
         skip_path.write_text("[]\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repository), "init", "-q"], check=True)

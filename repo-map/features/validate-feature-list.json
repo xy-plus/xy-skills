@@ -1,0 +1,58 @@
+{
+  "id": "validate-feature-list",
+  "title": "校验功能清单",
+  "what": "检查功能清单字段、理由批准状态、目录和条目格式是否有效。",
+  "why": {
+    "text": "功能清单是人写的，写错了要当场指出来。",
+    "status": "确认"
+  },
+  "directory": "repository-care/xy-repo-map/repo_map_lib/validate_feature_list",
+  "items": [
+    {
+      "id": "feature-record",
+      "text": "每个功能必须按统一结构填写必需字段，使用全树唯一的有效标识，名称和要什么不得为空；根功能专属字段不得写在子功能上。",
+      "status": "确认"
+    },
+    {
+      "id": "why-source",
+      "text": "每个功能理由只记非空文字和「确认」或「起草」状态；用户批准后才标「确认」。",
+      "status": "起草"
+    },
+    {
+      "id": "user-item-shape",
+      "text": "每个功能条目必须有本功能内唯一的有效标识、一行非空文字和确认或起草状态。",
+      "status": "确认"
+    },
+    {
+      "id": "valid-json-input",
+      "text": "功能清单缺失、无法解析或含重复键时，检查会报告错误而不静默采用冲突值。",
+      "status": "确认"
+    },
+    {
+      "id": "directory-scope",
+      "text": "每个功能都必须填写全树唯一的安全仓内相对目录；根目录写空字符串，其他目录下必须有 Git 跟踪文件。",
+      "status": "起草"
+    },
+    {
+      "id": "subrepository-field",
+      "text": "只有根功能能登记独立子仓，登记项须是安全的仓内相对目录路径。",
+      "status": "确认"
+    },
+    {
+      "id": "external-dependency-field",
+      "text": "仓外依赖名称只能由根功能声明，并且每个名称必须非空、首尾无空白且不含换行。",
+      "status": "确认"
+    },
+    {
+      "id": "used-by-field",
+      "text": "根功能可以登记用到本仓的其他仓，清扫判没人用时也去这些仓反查；没登记就只查本仓。",
+      "status": "起草"
+    },
+    {
+      "id": "existing-cycle-list",
+      "text": "已有的成环引用登记在根功能的名单里放行；名单外出现新环时检查失败，名单只能删。",
+      "status": "起草"
+    }
+  ],
+  "children": []
+}
