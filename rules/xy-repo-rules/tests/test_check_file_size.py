@@ -334,7 +334,7 @@ class CheckFileSizeTests(unittest.TestCase):
 
         diagnostic = result.stdout + result.stderr
         self.assertEqual(result.returncode, 2, diagnostic)
-        self.assertIn("仓库根", diagnostic)
+        self.assertIn("仓根", diagnostic)
 
     def test_requires_repository_argument(self) -> None:
         self.create_repository({})

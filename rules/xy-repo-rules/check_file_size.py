@@ -15,6 +15,11 @@ from pathlib import Path
 from typing import Any
 
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "xy-repo-map"))
+from repo_map_lib.git_repository import ArgumentError, require_repository_root  # noqa: E402
+
+
 LIMIT = 100_000
 ALLOWLIST_CAP = 400_000
 ALLOWLIST_PATH = "large-file-allowlist.json"
@@ -62,21 +67,10 @@ def run_git(repository: Path, *arguments: str, input_data: bytes | None = None) 
 
 
 def repository_root(repository_argument: str) -> Path:
-    if not os.path.isabs(repository_argument):
-        raise CheckerError("参数错误：--repo 必须是仓根绝对路径")
-
     try:
-        repository = Path(repository_argument).resolve(strict=True)
-    except OSError as error:
-        raise CheckerError(f"参数错误：无法访问 --repo 路径：{error}") from error
-
-    git_root_text = run_git(repository, "rev-parse", "--show-toplevel").decode(
-        "utf-8", errors="replace"
-    ).strip()
-    git_root = Path(git_root_text).resolve()
-    if repository != git_root:
-        raise CheckerError("参数错误：--repo 必须等于 git 仓库根目录")
-    return repository
+        return require_repository_root(repository_argument)
+    except ArgumentError as error:
+        raise CheckerError(str(error)) from error
 
 
 def read_index(repository: Path) -> list[IndexEntry]:
