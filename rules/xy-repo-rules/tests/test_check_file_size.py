@@ -311,8 +311,6 @@ class CheckFileSizeTests(unittest.TestCase):
         self.assert_passes(result)
 
     def test_rejects_relative_repository_path(self) -> None:
-        _repository = self.create_repository({})
-
         result = self.run_checker(None, "--repo", "relative/path")
 
         diagnostic = result.stdout + result.stderr
@@ -331,8 +329,6 @@ class CheckFileSizeTests(unittest.TestCase):
         self.assertIn("仓根", diagnostic)
 
     def test_requires_repository_argument(self) -> None:
-        self.create_repository({})
-
         result = self.run_checker(None)
 
         diagnostic = result.stdout + result.stderr
@@ -348,6 +344,21 @@ class CheckFileSizeTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_git_start_failure_returns_controlled_error(self) -> None:
+        repository = self.create_repository({})
+        with tempfile.TemporaryDirectory() as empty_path:
+            environment = GIT_ENV | {"PATH": empty_path}
+            result = run_checker_command(
+                [sys.executable, str(CHECKER), "--repo", str(repository)],
+                environment,
+            )
+
+        diagnostic = result.stdout + result.stderr
+        self.assertEqual(
+            (result.returncode, diagnostic.startswith("无法运行 git：")),
+            (2, True),
+        )
 
 if __name__ == "__main__":
     unittest.main()

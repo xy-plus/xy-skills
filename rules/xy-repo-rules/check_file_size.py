@@ -71,6 +71,8 @@ def repository_root(repository_argument: str) -> Path:
         return require_repository_root(repository_argument)
     except ArgumentError as error:
         raise CheckerError(str(error)) from error
+    except OSError as error:
+        raise CheckerError(f"无法运行 git：{error}") from error
 
 
 def read_index(repository: Path) -> list[IndexEntry]:

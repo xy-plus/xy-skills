@@ -117,7 +117,7 @@ class FencedContainer:
 
 RULE_CHECKBOX = Rule(
     "复选框",
-    re.compile(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)", re.MULTILINE),
+    re.compile(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)"),
     "打勾就是把做完的内容留在 TODO 里。",
 )
 RULE_STRIKETHROUGH = Rule(
@@ -141,7 +141,7 @@ RULE_STATUS_LABEL = Rule(
         rf"^[ \t]*(?:#{{1,6}}[ \t]+)?(?:(?:[-+*]|\d+[.)])[ \t]+)?"
         rf"{MARKER_WITH_EMPHASIS_PATTERN}[：:]|"
         rf"(?<=\|)[ \t]*{MARKER_WITH_EMPHASIS_PATTERN}[：:])",
-        re.IGNORECASE | re.MULTILINE,
+        re.IGNORECASE,
     ),
     "括号、条目开头或单独强调的标记是在给条目标状态。",
 )
@@ -151,7 +151,7 @@ RULE_STATUS_CLAUSE = Rule(
     re.compile(
         rf"(?:{STATUS_WORD_PATTERN}|(?<![A-Za-z0-9_])done(?![A-Za-z0-9_]))"
         rf"(?=[ \t*_]*(?:{CLAUSE_PUNCTUATION_PATTERN}|\)|）|\||$))",
-        re.IGNORECASE | re.MULTILINE,
+        re.IGNORECASE,
     ),
     "状态词作谓语收住分句时，就是在报告已完成部分。",
 )
@@ -389,11 +389,23 @@ def _mask_reference_targets(
             definitions.add(_normalize_reference_label(definition.group(1)))
             definition_matches[start] = definition
 
-    for start, end, content_end in lines:
+    for line_index, (start, end, content_end) in enumerate(lines):
         line = text[start:content_end]
         definition = definition_matches.get(start)
         if definition:
             _blank_range(text, characters, masked, start + definition.end(), end)
+            has_inline_target = text[start + definition.end() : content_end].strip(" \t")
+            if not has_inline_target and line_index + 1 < len(lines):
+                target_start, target_end, target_content_end = lines[line_index + 1]
+                target_line = text[target_start:target_content_end]
+                target = re.fullmatch(
+                    r" {0,3}(?:<[^<> \t\r\n]+>|[^<> \t\r\n]+)"
+                    r"(?:[ \t]+(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|\([^()\r\n]*\)))?"
+                    r"[ \t]*",
+                    target_line,
+                )
+                if target is not None and not any(masked[target_start:target_content_end]):
+                    _blank_range(text, characters, masked, target_start, target_end)
 
         for label in re.finditer(r"(?<!\\)\[([^\]\r\n]*)\]", line):
             label_start = start + label.start()
