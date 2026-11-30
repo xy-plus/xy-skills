@@ -13,7 +13,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 SCAN_DIRECTORY = Path(__file__).resolve().parents[1]
 SCANNER = SCAN_DIRECTORY / "scan_changes.py"
 sys.path.insert(0, str(SCAN_DIRECTORY))
+sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 import scan_changes  # noqa: E402
+from map_fixture import write_feature_map as write_split_feature_map  # noqa: E402
 
 
 class ScanChangesTest(unittest.TestCase):
@@ -45,20 +47,7 @@ class ScanChangesTest(unittest.TestCase):
         if legacy:
             self.write("repo-map/features.json", json.dumps(manifest))
             return
-        feature_directory = self.repository / "repo-map" / "features"
-        if feature_directory.exists():
-            shutil.rmtree(feature_directory)
-        feature_directory.mkdir(parents=True)
-        pending = [manifest]
-        while pending:
-            feature = pending.pop()
-            children = feature.get("children", [])
-            split = {**feature, "children": [child["id"] for child in children]}
-            (feature_directory / f"{feature['id']}.json").write_text(
-                json.dumps(split, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            pending.extend(reversed(children))
+        write_split_feature_map(self.repository, manifest)
 
     def commit(self, message):
         self.git("add", "-A")

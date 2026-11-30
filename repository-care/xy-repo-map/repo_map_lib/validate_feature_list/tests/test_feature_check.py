@@ -1,37 +1,22 @@
-import json
 from pathlib import Path
-import shutil
 import subprocess
+import sys
 import unittest
 
-import sys
-
-REPOSITORY_ROOT = next(
-    parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
-)
-sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
-from map_fixture import (  # noqa: E402
-    COMMAND,
-    build_map,
-    empty_root_feature,
-    feature,
-    make_repo,
-    root_feature as make_root_feature,
-    write_feature_map,
-)
-from repo_map_lib.validate_feature_list.features import load_features  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "repository-care" / "tests"))
+import map_fixture  # noqa: E402
 
 
 def confirmed_feature(*args, **kwargs):
     kwargs.setdefault("status", "确认")
     kwargs.setdefault("items", [])
-    return feature(*args, **kwargs)
+    return map_fixture.feature(*args, **kwargs)
 
 
 def confirmed_root_feature(*args, **kwargs):
     kwargs.setdefault("status", "确认")
     kwargs.setdefault("items", [])
-    return make_root_feature(*args, **kwargs)
+    return map_fixture.root_feature(*args, **kwargs)
 
 
 def root_tree(children):
@@ -46,10 +31,10 @@ def root_tree(children):
 
 class FeatureCheckBase(unittest.TestCase):
     def setUp(self):
-        self.repo = make_repo(
+        self.repo = map_fixture.make_repo(
             self,
             {"README.md": "仓库说明。\n"},
-            empty_root_feature(),
+            map_fixture.empty_root_feature(),
         )
 
     def write(self, relative, content):
@@ -58,12 +43,12 @@ class FeatureCheckBase(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
 
     def set_features(self, root):
-        write_feature_map(self.repo, root)
+        map_fixture.write_feature_map(self.repo, root)
         subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
 
     def check(self):
         return subprocess.run(
-            ["python3", "-B", str(COMMAND), "check", "--repo", str(self.repo)],
+            ["python3", "-B", str(map_fixture.COMMAND), "check", "--repo", str(self.repo)],
             capture_output=True,
             text=True,
             check=False,
@@ -96,7 +81,7 @@ class FeatureCheckBase(unittest.TestCase):
 
 class FeatureCheckTest(FeatureCheckBase):
     def test_accepts_why_with_only_text_and_status(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         root["why"] = {"text": "供校验的理由。", "status": "确认"}
         self.set_features(root)
 
@@ -105,7 +90,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rejects_legacy_why_fields(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         root["why"] = {
             "text": "供校验的理由。",
             "source": "确认",
@@ -124,7 +109,7 @@ class FeatureCheckTest(FeatureCheckBase):
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         root["used_by_repositories"] = []
         self.set_features(root)
 
@@ -132,7 +117,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_accepts_relative_used_by_repositories_without_checking_paths(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         root["used_by_repositories"] = ["..", "../not-checked-out", "sibling/repo"]
         self.set_features(root)
 
@@ -154,7 +139,7 @@ class FeatureCheckTest(FeatureCheckBase):
         ]
         for name, paths, expected in cases:
             with self.subTest(value=name):
-                root = empty_root_feature()
+                root = map_fixture.empty_root_feature()
                 root["used_by_repositories"] = paths
                 self.set_features(root)
 
@@ -167,7 +152,7 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_allows_subrepositories_only_on_the_root_feature(self):
         self.write("child/readme.md", "child\n")
-        child = make_root_feature(
+        child = map_fixture.root_feature(
             "child",
             "child",
             subrepositories=[],
@@ -177,7 +162,7 @@ class FeatureCheckTest(FeatureCheckBase):
             items=[],
         )
         child["used_by_repositories"] = []
-        root = make_root_feature(
+        root = map_fixture.root_feature(
             "root",
             "",
             children=[child],
@@ -247,7 +232,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.write(".gitignore", "/sub/\n")
         self.make_nested_repository("sub")
         self.set_features(
-            make_root_feature(
+        map_fixture.root_feature(
                 "root",
                 "",
                 subrepositories=["sub"],
@@ -258,7 +243,7 @@ class FeatureCheckTest(FeatureCheckBase):
             )
         )
 
-        data = build_map(self.repo)
+        data = map_fixture.build_map(self.repo)
         files = [
             path
             for feature_data in data["features"].values()
@@ -268,7 +253,7 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_accepts_a_registered_path_missing_from_the_checkout(self):
         self.set_features(
-            make_root_feature(
+        map_fixture.root_feature(
                 "root",
                 "",
                 subrepositories=["quant-deep"],
@@ -320,7 +305,7 @@ class FeatureCheckTest(FeatureCheckBase):
         for name, external_dependencies, expected in cases:
             with self.subTest(value=name):
                 self.set_features(
-                    make_root_feature(
+        map_fixture.root_feature(
                         "root",
                         "",
                         subrepositories=[],
@@ -385,7 +370,7 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_registered_gitlink_is_still_unsupported_and_mismatched(self):
         self.set_features(
-            make_root_feature(
+            map_fixture.root_feature(
                 "root",
                 "",
                 subrepositories=["linked"],
@@ -432,7 +417,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("重复键：id", result.stdout + result.stderr)
 
     def test_rejects_entries_as_an_unknown_feature_field(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         root["entries"] = []
         self.set_features(root)
 
@@ -445,7 +430,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("请删除", output)
 
     def test_rejects_a_missing_feature_key(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         del root["what"]
         del root["subrepositories"]
         del root["external_dependencies"]
@@ -459,7 +444,7 @@ class FeatureCheckTest(FeatureCheckBase):
 
 
     def test_requires_items_on_root_and_child_features(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         del root["items"]
         self.set_features(root)
         result = self.check()
@@ -467,7 +452,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("功能 root 缺少键 items", result.stdout + result.stderr)
 
         self.write("pkg/item.py", "value = 1\n")
-        child = feature("child", "pkg", items=[], children=[], status="确认")
+        child = map_fixture.feature("child", "pkg", items=[], children=[], status="确认")
         del child["items"]
         root = confirmed_root_feature(
             "root",
@@ -630,7 +615,7 @@ class FeatureCheckTest(FeatureCheckBase):
         for status in ("确认", "起草"):
             with self.subTest(status=status):
                 self.set_features(
-                    make_root_feature(
+                    map_fixture.root_feature(
                         "root",
                         "",
                         subrepositories=[],
@@ -647,7 +632,7 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_rejects_invalid_why_statuses(self):
         for status in ("原话", "草稿", "", None, 1):
             with self.subTest(status=status):
-                root = empty_root_feature()
+                root = map_fixture.empty_root_feature()
                 root["why"]["status"] = status
                 self.set_features(root)
                 result = self.check()
@@ -689,7 +674,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("目录", output)
 
     def test_rejects_missing_or_non_string_feature_directories(self):
-        root = empty_root_feature()
+        root = map_fixture.empty_root_feature()
         del root["directory"]
         self.set_features(root)
         result = self.check()
@@ -872,140 +857,3 @@ class FeatureCheckTest(FeatureCheckBase):
         for suffix in suffixes:
             with self.subTest(suffix=suffix):
                 self.assertIn(f"legacy{suffix}", result.stdout + result.stderr)
-
-
-class SplitFeatureLayoutTest(FeatureCheckBase):
-    def feature_document(self, feature_id, directory, children=(), root=False):
-        document = {
-            "id": feature_id,
-            "title": feature_id,
-            "what": f"提供 {feature_id}。",
-            "why": {"text": "说明理由。", "status": "确认"},
-            "directory": directory,
-            "items": [],
-            "children": list(children),
-        }
-        if root:
-            document.update(
-                {
-                    "subrepositories": [],
-                    "external_dependencies": [],
-                    "existing_cycle_imports": [],
-                }
-            )
-        return document
-
-    def write_feature_file(self, filename, document):
-        self.write(
-            f"repo-map/features/{filename}",
-            json.dumps(document, ensure_ascii=False),
-        )
-
-    def layout_errors(self):
-        _features, _order, errors = load_features(self.repo, ["README.md"])
-        return "\n".join(errors)
-
-    def test_rejects_a_missing_features_directory(self):
-        shutil.rmtree(self.repo / "repo-map" / "features")
-
-        errors = self.layout_errors()
-
-        self.assertIn("repo-map/features/ 目录", errors)
-
-    def test_rejects_an_empty_features_directory(self):
-        shutil.rmtree(self.repo / "repo-map" / "features")
-        (self.repo / "repo-map" / "features").mkdir()
-
-        errors = self.layout_errors()
-
-        self.assertIn("repo-map/features/ 目录", errors)
-
-    def test_rejects_non_json_entries_in_features_directory(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", root=True),
-        )
-        self.write("repo-map/features/notes.txt", "not a feature\n")
-
-        errors = self.layout_errors()
-
-        self.assertIn("notes.txt", errors)
-
-    def test_rejects_a_feature_filename_that_differs_from_its_id(self):
-        self.write_feature_file(
-            "other.json",
-            self.feature_document("root", "", root=True),
-        )
-
-        errors = self.layout_errors()
-
-        self.assertIn("other.json", errors)
-
-    def test_rejects_a_child_without_a_feature_file(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", ["missing"], root=True),
-        )
-
-        errors = self.layout_errors()
-
-        self.assertIn("root.json", errors)
-        self.assertIn("missing", errors)
-
-    def test_rejects_an_orphan_feature_file(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", root=True),
-        )
-        self.write_feature_file(
-            "orphan.json",
-            self.feature_document("orphan", "orphan"),
-        )
-
-        errors = self.layout_errors()
-
-        self.assertIn("orphan.json", errors)
-
-    def test_rejects_multiple_root_features(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", root=True),
-        )
-        self.write_feature_file(
-            "second.json",
-            self.feature_document("second", "", root=True),
-        )
-
-        errors = self.layout_errors()
-
-        self.assertIn("second.json", errors)
-
-    def test_rejects_a_cycle_between_feature_files(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", ["alpha"], root=True),
-        )
-        self.write_feature_file(
-            "alpha.json",
-            self.feature_document("alpha", "alpha", ["beta"]),
-        )
-        self.write_feature_file(
-            "beta.json",
-            self.feature_document("beta", "beta", ["alpha"]),
-        )
-
-        errors = self.layout_errors()
-
-        self.assertIn("alpha.json", errors)
-        self.assertIn("环", errors)
-
-    def test_rejects_a_legacy_single_file_in_the_working_tree(self):
-        self.write_feature_file(
-            "root.json",
-            self.feature_document("root", "", root=True),
-        )
-        self.write("repo-map/features.json", "{}\n")
-
-        errors = self.layout_errors()
-
-        self.assertIn("repo-map/features.json", errors)

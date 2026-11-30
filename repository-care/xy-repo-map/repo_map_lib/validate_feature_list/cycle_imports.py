@@ -1,7 +1,7 @@
 """Compare registered cycle imports across a reviewed change."""
-import subprocess
 
 from .features import (
+    _run_git,
     feature_map_exists_at_commit,
     feature_map_path_is_feature_file,
     features_by_id,
@@ -10,17 +10,6 @@ from .features import (
 
 
 MISSING = object()
-
-
-def _run_git(repository, *arguments):
-    return subprocess.run(
-        ["git", "-C", str(repository), *arguments],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-    )
 
 
 def _git(repository, *arguments):

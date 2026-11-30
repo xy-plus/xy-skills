@@ -110,6 +110,21 @@ def write_feature_map(repository, feature_tree):
         pending.extend(reversed(children))
 
 
+def run_git(repository, *arguments):
+    return subprocess.run(
+        ["git", "-C", str(repository), *arguments],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def initialize_git_repository(repository, username, email):
+    run_git(repository, "init", "--quiet")
+    run_git(repository, "config", "user.name", username)
+    run_git(repository, "config", "user.email", email)
+
+
 def read_feature_map(repository):
     """把拆分测试文件读回功能图的嵌套形状。"""
     feature_directory = Path(repository) / "repo-map" / "features"
@@ -199,8 +214,8 @@ def _make_repository(repository, files, feature_tree):
     skip_path = map_directory / "skip.json"
     if not skip_path.exists():
         skip_path.write_text("[]\n", encoding="utf-8")
-    subprocess.run(["git", "-C", str(repository), "init", "-q"], check=True)
-    subprocess.run(["git", "-C", str(repository), "add", "-A"], check=True)
+    run_git(repository, "init", "-q")
+    run_git(repository, "add", "-A")
     return repository
 
 

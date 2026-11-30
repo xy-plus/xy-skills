@@ -386,8 +386,7 @@ def _validate_paths(features, order, tracked, errors):
             )
 
 
-def _assemble_split_features(documents, filenames):
-    """按子功能 id 组装拆分清单，并返回结构错误。"""
+def _feature_ids(documents, filenames):
     errors = []
     feature_ids = {}
     for filename, document in documents.items():
@@ -399,8 +398,7 @@ def _assemble_split_features(documents, filenames):
         if not isinstance(feature_id, str):
             errors.append(f"{label} 的 id 必须是字符串")
             continue
-        expected_name = f"{feature_id}.json"
-        if filename != expected_name:
+        if filename != f"{feature_id}.json":
             errors.append(
                 f"{label} 的 id {feature_id!r} 与文件名 {filename!r} 不符"
             )
@@ -408,9 +406,13 @@ def _assemble_split_features(documents, filenames):
             errors.append(f"{label} 的功能 id {feature_id} 重复")
         else:
             feature_ids[feature_id] = filename
+    return feature_ids, errors
 
+
+def _feature_links(documents, filenames, feature_ids):
     children_by_id = {}
     parents = {}
+    errors = []
     for feature_id, filename in feature_ids.items():
         label = filenames[filename]
         children = documents[filename].get("children")
@@ -422,68 +424,80 @@ def _assemble_split_features(documents, filenames):
         children_by_id[feature_id] = children
         for child_id in children:
             if child_id not in feature_ids:
-                errors.append(
-                    f"{label} 引用的子功能 {child_id} 没有对应文件"
-                )
+                errors.append(f"{label} 引用的子功能 {child_id} 没有对应文件")
                 continue
             parents.setdefault(child_id, []).append(feature_id)
             if parents[child_id].count(feature_id) > 1:
                 errors.append(f"{label} 重复列出子功能 {child_id}")
+    return children_by_id, parents, errors
 
-    cycle_paths = _feature_cycle_paths(children_by_id, feature_ids, filenames)
-    errors.extend(cycle_paths)
-    root_fields = ROOT_REQUIRED_KEYS
+
+def _root_feature_id(documents, filenames, feature_ids, parents):
     unlisted = [feature_id for feature_id in feature_ids if not parents.get(feature_id)]
     marked_roots = [
         feature_id
         for feature_id in unlisted
-        for filename in (feature_ids[feature_id],)
-        if root_fields.intersection(documents[filename])
+        if ROOT_REQUIRED_KEYS.intersection(documents[feature_ids[feature_id]])
     ]
     if len(marked_roots) > 1:
-        errors.append(
-            "有多个根功能文件："
-            + ", ".join(filenames[feature_ids[feature_id]] for feature_id in marked_roots)
-        )
-        root_id = None
-    elif marked_roots:
-        root_id = marked_roots[0]
-    elif len(unlisted) == 1:
-        root_id = unlisted[0]
-    elif unlisted:
-        errors.append(
-            "有多个未被上级列出的功能文件："
-            + ", ".join(filenames[feature_ids[feature_id]] for feature_id in unlisted)
-        )
-        root_id = None
-    else:
-        errors.append("功能文件之间形成环，没有根功能文件")
-        root_id = None
+        labels = ", ".join(filenames[feature_ids[item]] for item in marked_roots)
+        return None, [f"有多个根功能文件：{labels}"]
+    if marked_roots:
+        return marked_roots[0], []
+    if len(unlisted) == 1:
+        return unlisted[0], []
+    if unlisted:
+        labels = ", ".join(filenames[feature_ids[item]] for item in unlisted)
+        return None, [f"有多个未被上级列出的功能文件：{labels}"]
+    return None, ["功能文件之间形成环，没有根功能文件"]
 
+
+def _parent_errors(root_id, filenames, feature_ids, parents):
+    errors = []
+    if parents.get(root_id):
+        errors.append(
+            f"根功能文件 {filenames[feature_ids[root_id]]} 被上级列为子功能"
+        )
+    for feature_id in feature_ids:
+        filename = filenames[feature_ids[feature_id]]
+        if feature_id != root_id and not parents.get(feature_id):
+            errors.append(f"孤儿功能文件 {filename} 没有上级功能")
+        if len(parents.get(feature_id, [])) > 1:
+            errors.append(f"功能文件 {filename} 被多个上级列出")
+    return errors
+
+
+def _assemble_feature(feature_id, documents, feature_ids, children_by_id):
+    feature = dict(documents[feature_ids[feature_id]])
+    feature["children"] = [
+        _assemble_feature(child_id, documents, feature_ids, children_by_id)
+        for child_id in children_by_id[feature_id]
+    ]
+    return feature
+
+
+def _assemble_split_features(documents, filenames):
+    """按子功能 id 组装拆分清单，并返回结构错误。"""
+    feature_ids, errors = _feature_ids(documents, filenames)
+    children_by_id, parents, link_errors = _feature_links(
+        documents,
+        filenames,
+        feature_ids,
+    )
+    errors.extend(link_errors)
+    errors.extend(_feature_cycle_paths(children_by_id, feature_ids, filenames))
+    root_id, root_errors = _root_feature_id(
+        documents,
+        filenames,
+        feature_ids,
+        parents,
+    )
+    errors.extend(root_errors)
     if root_id is not None:
-        root_filename = filenames[feature_ids[root_id]]
-        if parents.get(root_id):
-            errors.append(f"根功能文件 {root_filename} 被上级列为子功能")
-        for feature_id in feature_ids:
-            if feature_id != root_id and not parents.get(feature_id):
-                errors.append(
-                    f"孤儿功能文件 {filenames[feature_ids[feature_id]]} 没有上级功能"
-                )
-            if len(parents.get(feature_id, [])) > 1:
-                errors.append(
-                    f"功能文件 {filenames[feature_ids[feature_id]]} 被多个上级列出"
-                )
-
+        errors.extend(_parent_errors(root_id, filenames, feature_ids, parents))
     if errors or root_id is None:
         return None, errors
-
-    def assemble(feature_id):
-        filename = feature_ids[feature_id]
-        feature = dict(documents[filename])
-        feature["children"] = [assemble(child_id) for child_id in children_by_id[feature_id]]
-        return feature
-
-    return assemble(root_id), []
+    return _assemble_feature(root_id, documents, feature_ids, children_by_id), []
 
 
 def _feature_cycle_paths(children_by_id, feature_ids, filenames):
@@ -514,8 +528,7 @@ def _feature_cycle_paths(children_by_id, feature_ids, filenames):
     return errors
 
 
-def load_feature_tree(repository):
-    """读取当前拆分清单并组装嵌套功能树。"""
+def _feature_directory(repository):
     root = Path(repository)
     legacy_path = root / LEGACY_FEATURE_MAP_PATH
     if legacy_path.exists() or legacy_path.is_symlink():
@@ -524,32 +537,34 @@ def load_feature_tree(repository):
         ]
     directory = root / FEATURE_DIRECTORY_PATH
     try:
-        directory_stat = directory.lstat()
+        mode = directory.lstat().st_mode
     except FileNotFoundError:
         return None, [f"缺少 {FEATURE_DIRECTORY_PATH}/ 目录"]
     except OSError as error:
         return None, [f"无法读取 {FEATURE_DIRECTORY_PATH}/ 目录：{error}"]
-    if not stat.S_ISDIR(directory_stat.st_mode):
+    if not stat.S_ISDIR(mode):
         return None, [f"{FEATURE_DIRECTORY_PATH} 必须是目录"]
+    return directory, []
 
+
+def _read_worktree_feature_files(directory):
     try:
         entries = sorted(directory.iterdir(), key=lambda path: path.name)
     except OSError as error:
-        return None, [f"无法读取 {FEATURE_DIRECTORY_PATH}/ 目录：{error}"]
+        return {}, {}, [f"无法读取 {FEATURE_DIRECTORY_PATH}/ 目录：{error}"]
     if not entries:
-        return None, [f"{FEATURE_DIRECTORY_PATH}/ 目录不能为空"]
-
+        return {}, {}, [f"{FEATURE_DIRECTORY_PATH}/ 目录不能为空"]
     documents = {}
     filenames = {}
     errors = []
     for path in entries:
         relative = f"{FEATURE_DIRECTORY_PATH}/{path.name}"
         try:
-            file_stat = path.lstat()
+            mode = path.lstat().st_mode
         except OSError as error:
             errors.append(f"无法读取 {relative}：{error}")
             continue
-        if not stat.S_ISREG(file_stat.st_mode) or path.suffix != ".json":
+        if not stat.S_ISREG(mode) or path.suffix != ".json":
             errors.append(f"{relative} 必须是普通 .json 文件")
             continue
         try:
@@ -560,6 +575,15 @@ def load_feature_tree(repository):
             filenames[path.name] = relative
         except (OSError, UnicodeError, ValueError) as error:
             errors.append(f"无法读取 {relative}：{error}")
+    return documents, filenames, errors
+
+
+def load_feature_tree(repository):
+    """读取当前拆分清单并组装嵌套功能树。"""
+    directory, errors = _feature_directory(repository)
+    if errors:
+        return None, errors
+    documents, filenames, errors = _read_worktree_feature_files(directory)
     if errors:
         return None, errors
     return _assemble_split_features(documents, filenames)

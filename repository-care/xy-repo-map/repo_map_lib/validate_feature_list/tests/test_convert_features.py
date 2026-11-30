@@ -9,6 +9,9 @@ import unittest
 REPOSITORY_ROOT = next(
     parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
 )
+sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
+from map_fixture import initialize_git_repository, run_git  # noqa: E402
+
 CONVERTER = Path(
     "/data/user/xy/runs/-home-xy-quant-workspace/20261130-073551-oversize-docs/"
     "impl-repo-map/convert_features.py"
@@ -28,11 +31,13 @@ class FeatureConversionTest(unittest.TestCase):
             "repo-map/features.json",
             json.dumps(self.feature_tree(), ensure_ascii=False) + "\n",
         )
-        self.git("init", "--quiet")
-        self.git("config", "user.name", "Feature Conversion Test")
-        self.git("config", "user.email", "feature-conversion@example.invalid")
-        self.git("add", "-A")
-        self.git("commit", "--quiet", "-m", "legacy map")
+        initialize_git_repository(
+            self.repository,
+            "Feature Conversion Test",
+            "feature-conversion@example.invalid",
+        )
+        run_git(self.repository, "add", "-A")
+        run_git(self.repository, "commit", "--quiet", "-m", "legacy map")
 
     def feature_tree(self):
         return {
@@ -63,14 +68,6 @@ class FeatureConversionTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def git(self, *arguments):
-        return subprocess.run(
-            ["git", "-C", str(self.repository), *arguments],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-
     def run_converter(self, *arguments):
         return subprocess.run(
             [sys.executable, str(CONVERTER), str(self.repository), *arguments],
@@ -96,7 +93,12 @@ class FeatureConversionTest(unittest.TestCase):
         self.assertIn("alpha.json", result.stdout)
 
     def test_revision_dry_run_writes_split_files_without_changing_repository(self):
-        self.git("update-ref", "refs/remotes/origin/master", "HEAD")
+        run_git(
+            self.repository,
+            "update-ref",
+            "refs/remotes/origin/master",
+            "HEAD",
+        )
         output = self.repository.parent / "dry-run"
 
         result = self.run_converter(

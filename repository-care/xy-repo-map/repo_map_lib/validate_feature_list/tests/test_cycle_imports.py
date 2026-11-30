@@ -1,7 +1,5 @@
 import json
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,7 +8,9 @@ import unittest
 REPOSITORY_ROOT = next(
     parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
 )
+sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "xy-repo-map"))
+from map_fixture import initialize_git_repository, run_git, write_feature_map  # noqa: E402
 from repo_map_lib.validate_feature_list.cycle_imports import (  # noqa: E402
     cycle_registry_change_errors,
 )
@@ -46,17 +46,7 @@ class CycleRegistryChangeTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repository = Path(temporary.name) / "repository"
         self.repository.mkdir()
-        self.git("init", "--quiet")
-        self.git("config", "user.name", "Test")
-        self.git("config", "user.email", "test@example.com")
-
-    def git(self, *arguments):
-        return subprocess.run(
-            ["git", "-C", str(self.repository), *arguments],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        initialize_git_repository(self.repository, "Test", "test@example.com")
 
     def write_legacy_map(self, document):
         path = self.repository / "repo-map" / "features.json"
@@ -64,25 +54,12 @@ class CycleRegistryChangeTest(unittest.TestCase):
         path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
 
     def write_map(self, document):
-        feature_directory = self.repository / "repo-map" / "features"
-        if feature_directory.exists():
-            shutil.rmtree(feature_directory)
-        feature_directory.mkdir(parents=True)
-        pending = [document]
-        while pending:
-            feature = pending.pop()
-            children = feature.get("children", [])
-            split = {**feature, "children": [child["id"] for child in children]}
-            (feature_directory / f"{feature['id']}.json").write_text(
-                json.dumps(split, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            pending.extend(reversed(children))
+        write_feature_map(self.repository, document)
 
     def commit(self, message):
-        self.git("add", "-A")
-        self.git("commit", "--quiet", "-m", message)
-        return self.git("rev-parse", "HEAD")
+        run_git(self.repository, "add", "-A")
+        run_git(self.repository, "commit", "--quiet", "-m", message)
+        return run_git(self.repository, "rev-parse", "HEAD")
 
     def test_rejects_new_cycle_entries(self):
         self.write_map(
@@ -225,7 +202,7 @@ class CycleRegistryChangeTest(unittest.TestCase):
     def test_rejects_nonempty_first_registry_after_multiple_commits(self):
         self.write_map(feature_map())
         base = self.commit("base")
-        self.git("commit", "--allow-empty", "--quiet", "-m", "intermediate commit")
+        run_git(self.repository, "commit", "--allow-empty", "--quiet", "-m", "intermediate commit")
         self.write_map(feature_map([{"from": "alpha", "to": "beta"}]))
         head = self.commit("first registry")
 
