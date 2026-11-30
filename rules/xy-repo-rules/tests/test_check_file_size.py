@@ -223,6 +223,17 @@ class CheckFileSizeTests(unittest.TestCase):
 
         self.assert_violation(result, path, 100_001, "白名单")
 
+    def test_escapes_newline_in_violation_path(self) -> None:
+        path = "bad\nFAKE-OK.bin"
+        repository = self.create_repository({path: 100_001})
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn(r"bad\nFAKE-OK.bin", result.stderr)
+        self.assertIn("100001 字节", result.stderr)
+
     def test_skips_gitlink_entry(self) -> None:
         repository = self.create_repository({})
         nested_repository = repository / "module"
