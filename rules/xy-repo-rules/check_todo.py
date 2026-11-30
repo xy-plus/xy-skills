@@ -373,6 +373,37 @@ def _normalize_reference_label(label: str) -> str:
     return re.sub(r"\s+", " ", label.strip()).casefold()
 
 
+def _is_reference_destination_line(line: str) -> bool:
+    return re.fullmatch(
+        r" {0,3}(?:<[^<> \t\r\n]+>|[^<> \t\r\n]+)"
+        r"(?:[ \t]+(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|\([^()\r\n]*\)))?"
+        r"[ \t]*",
+        line,
+    ) is not None
+
+
+def _mask_next_line_reference_target(
+    text: str,
+    characters: list[str],
+    masked: list[bool],
+    lines: list[tuple[int, int, int]],
+    line_index: int,
+    definition_start: int,
+    definition: re.Match[str],
+) -> None:
+    content_end = lines[line_index][2]
+    if text[definition_start + definition.end() : content_end].strip(" \t"):
+        return
+    if line_index + 1 >= len(lines):
+        return
+    target_start, target_end, target_content_end = lines[line_index + 1]
+    target_line = text[target_start:target_content_end]
+    if any(masked[target_start:target_content_end]):
+        return
+    if _is_reference_destination_line(target_line):
+        _blank_range(text, characters, masked, target_start, target_end)
+
+
 def _mask_reference_targets(
     text: str,
     characters: list[str],
@@ -394,18 +425,15 @@ def _mask_reference_targets(
         definition = definition_matches.get(start)
         if definition:
             _blank_range(text, characters, masked, start + definition.end(), end)
-            has_inline_target = text[start + definition.end() : content_end].strip(" \t")
-            if not has_inline_target and line_index + 1 < len(lines):
-                target_start, target_end, target_content_end = lines[line_index + 1]
-                target_line = text[target_start:target_content_end]
-                target = re.fullmatch(
-                    r" {0,3}(?:<[^<> \t\r\n]+>|[^<> \t\r\n]+)"
-                    r"(?:[ \t]+(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|\([^()\r\n]*\)))?"
-                    r"[ \t]*",
-                    target_line,
-                )
-                if target is not None and not any(masked[target_start:target_content_end]):
-                    _blank_range(text, characters, masked, target_start, target_end)
+            _mask_next_line_reference_target(
+                text,
+                characters,
+                masked,
+                lines,
+                line_index,
+                start,
+                definition,
+            )
 
         for label in re.finditer(r"(?<!\\)\[([^\]\r\n]*)\]", line):
             label_start = start + label.start()
