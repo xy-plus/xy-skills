@@ -1,8 +1,8 @@
-"""检查工作树中的 TODO.md 状态标记。
+"""检查工作树与暂存区中的 TODO.md 状态标记。
 
-读取已跟踪文件和未被忽略的新文件，是因为 TODO 要反映工作树当前给人看的内容。
-检查器只挡明确标出完成或关闭的状态标记，不推断正文叙述是否已经做完。
-业务状态恰好收住分句时也可能被挡，可改写成“关着”“关掉后”；没有标记的完成事项仍需靠规范和审查发现。
+工作树读取已跟踪文件和未被忽略的新文件，因为 TODO 应反映当前给人看的内容。
+检查器只挡状态标记，不推断正文叙述是否已经做完；没有标记的完成事项仍需靠规范和审查发现。
+业务状态恰好收住分句时也可能被挡，可改写成“关着”“关掉后”。缩进行一律当正文查；代码示例写在围栏里。
 """
 
 import argparse
@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 
 
@@ -22,7 +23,7 @@ from repo_map_lib.git_repository import (  # noqa: E402
 )
 
 
-STATUS_WORDS_W = (
+STATUS_WORDS = (
     "已经完成",
     "已完成",
     "已经关闭",
@@ -38,18 +39,23 @@ STATUS_WORDS_W = (
     "已了结",
     "已闭环",
 )
-MARK_WORDS_T = STATUS_WORDS_W + ("完成", "关闭", "解决", "收尾", "done")
-W_PATTERN = "(?:" + "|".join(re.escape(word) for word in STATUS_WORDS_W) + ")"
-T_WORDS = MARK_WORDS_T[:-1]
-T_LABEL_PATTERN = "(?:" + "|".join(re.escape(word) for word in T_WORDS) + "|done)"
-T_PATTERN = "(?:" + "|".join(re.escape(word) for word in T_WORDS) + "|(?<![A-Za-z0-9_])done(?![A-Za-z0-9_]))"
-EMPHASIZED_T_PATTERN = (
-    rf"(?:\*\*{T_LABEL_PATTERN}\*\*|__{T_LABEL_PATTERN}__|"
-    rf"\*{T_LABEL_PATTERN}\*|_{T_LABEL_PATTERN}_)"
+MARK_WORDS = STATUS_WORDS + ("完成", "关闭", "解决", "收尾", "done")
+STATUS_WORD_PATTERN = "(?:" + "|".join(re.escape(word) for word in STATUS_WORDS) + ")"
+MARK_WORDS_WITHOUT_DONE = MARK_WORDS[:-1]
+MARK_LABEL_PATTERN = "(?:" + "|".join(
+    re.escape(word) for word in MARK_WORDS_WITHOUT_DONE
+) + "|done)"
+MARK_PATTERN = "(?:" + "|".join(
+    re.escape(word) for word in MARK_WORDS_WITHOUT_DONE
+) + "|(?<![A-Za-z0-9_])done(?![A-Za-z0-9_]))"
+EMPHASIZED_MARK_PATTERN = (
+    rf"(?:\*\*{MARK_LABEL_PATTERN}\*\*|__{MARK_LABEL_PATTERN}__|"
+    rf"\*{MARK_LABEL_PATTERN}\*|_{MARK_LABEL_PATTERN}_)"
 )
-MARKER_WITH_EMPHASIS_PATTERN = rf"(?:{EMPHASIZED_T_PATTERN}|{T_PATTERN})"
+MARKER_WITH_EMPHASIS_PATTERN = rf"(?:{EMPHASIZED_MARK_PATTERN}|{MARK_PATTERN})"
 CLAUSE_PUNCTUATION_PATTERN = r"(?:[，,。；;：:！!？?]|\.)"
 SENTENCE_END_PATTERN = r"(?:[。；;！!？?]|\.)"
+LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 
 
 @dataclass(frozen=True)
@@ -72,12 +78,13 @@ class TodoViolation:
     line_number: int
     rule: str
     original: str
+    staged: bool = False
 
 
 RULE_CHECKBOX = Rule(
     "复选框",
-    re.compile(r"^[ \t]{0,3}(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\](?:[ \t]|$)", re.MULTILINE),
-    "复选框就是状态栏；TODO 条目不带状态，未勾的也不用。",
+    re.compile(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)", re.MULTILINE),
+    "打勾就是把做完的内容留在 TODO 里。",
 )
 RULE_STRIKETHROUGH = Rule(
     "删除线",
@@ -92,7 +99,7 @@ RULE_CHECKMARK = Rule(
 RULE_STATUS_LABEL = Rule(
     "状态标签",
     re.compile(
-        rf"(?:{EMPHASIZED_T_PATTERN}|"
+        rf"(?:{EMPHASIZED_MARK_PATTERN}|"
         rf"（\s*{MARKER_WITH_EMPHASIS_PATTERN}\s*）|"
         rf"\(\s*{MARKER_WITH_EMPHASIS_PATTERN}\s*\)|"
         rf"【\s*{MARKER_WITH_EMPHASIS_PATTERN}\s*】|"
@@ -107,7 +114,7 @@ RULE_STATUS_LABEL = Rule(
 RULE_STATUS_CLAUSE = Rule(
     "状态词收住分句",
     re.compile(
-        rf"(?:{W_PATTERN}|(?<![A-Za-z0-9_])done(?![A-Za-z0-9_]))"
+        rf"(?:{STATUS_WORD_PATTERN}|(?<![A-Za-z0-9_])done(?![A-Za-z0-9_]))"
         rf"(?=[ \t*_]*(?:{CLAUSE_PUNCTUATION_PATTERN}|\)|）|\||$))",
         re.IGNORECASE | re.MULTILINE,
     ),
@@ -139,21 +146,18 @@ def _blank_range(
     end: int,
 ) -> None:
     for position in range(start, end):
-        if text[position] != "\n":
+        if text[position] not in "\r\n":
             characters[position] = " "
             masked[position] = True
 
 
 def _line_ranges(text: str):
     start = 0
-    while start < len(text):
-        newline = text.find("\n", start)
-        end = len(text) if newline < 0 else newline
-        content_end = end - 1 if end > start and text[end - 1] == "\r" else end
-        yield start, end, content_end
-        if newline < 0:
-            return
-        start = newline + 1
+    for newline in LINE_BREAK_PATTERN.finditer(text):
+        yield start, newline.end(), newline.start()
+        start = newline.end()
+    if start < len(text):
+        yield start, len(text), len(text)
 
 
 def _mask_fenced_code(text: str, characters: list[str], masked: list[bool]) -> None:
@@ -168,9 +172,12 @@ def _mask_fenced_code(text: str, characters: list[str], masked: list[bool]) -> N
                 length = len(opening.group(1))
                 _blank_range(text, characters, masked, start, end)
             continue
-        closing = re.match(r"^ {0,3}([`~]+)[ \t]*$", line)
         _blank_range(text, characters, masked, start, end)
-        if closing and closing.group(1)[0] == marker and len(closing.group(1)) >= length:
+        closing = re.fullmatch(
+            rf" {{0,3}}{re.escape(marker)}{{{length},}}[ \t]*",
+            line,
+        )
+        if closing:
             marker = ""
             length = 0
 
@@ -213,7 +220,7 @@ def _link_target_end(text: str, masked: list[bool], start: int) -> int:
     search = start + 2
     depth = 1
     in_angle_target = False
-    while search < len(text) and text[search] != "\n":
+    while search < len(text) and text[search] not in "\r\n":
         if masked[search]:
             search += 1
         elif text[search] == "\\":
@@ -249,11 +256,51 @@ def _mask_link_targets(text: str, characters: list[str], masked: list[bool]) -> 
             position += 1
 
 
-def _mask_reference_targets(text: str, characters: list[str], masked: list[bool]) -> None:
-    for start, end, content_end in _line_ranges(text):
-        definition = re.match(r"^ {0,3}\[[^\]\n]+\]:", text[start:content_end])
-        if definition and not any(masked[start : start + definition.end()]):
+def _normalize_reference_label(label: str) -> str:
+    return re.sub(r"\s+", " ", label.strip()).casefold()
+
+
+def _mask_reference_targets(
+    text: str,
+    characters: list[str],
+    masked: list[bool],
+    reference_label_spans: list[tuple[int, int]],
+) -> None:
+    lines = list(_line_ranges(text))
+    definitions: set[str] = set()
+    definition_matches: dict[int, re.Match[str]] = {}
+    for start, _end, content_end in lines:
+        line = text[start:content_end]
+        definition = re.match(r"^ {0,3}\[([^\]\r\n]+)\]:", line)
+        if definition and not any(masked[start:content_end]):
+            definitions.add(_normalize_reference_label(definition.group(1)))
+            definition_matches[start] = definition
+
+    for start, end, content_end in lines:
+        line = text[start:content_end]
+        definition = definition_matches.get(start)
+        if definition:
             _blank_range(text, characters, masked, start + definition.end(), end)
+
+        for label in re.finditer(r"(?<!\\)\[([^\]\r\n]*)\]", line):
+            label_start = start + label.start()
+            label_end = start + label.end()
+            if any(masked[label_start:label_end]):
+                continue
+            following = line[label.end() :]
+            following_reference = re.match(r"\[([^\]\r\n]*)\]", following)
+            is_full_reference = following_reference is not None
+            is_shortcut_reference = (
+                _normalize_reference_label(label.group(1)) in definitions
+            )
+            if is_full_reference:
+                reference_label_spans.append((label_start, label_end))
+                second_start = label_end
+                reference_label_spans.append(
+                    (second_start, second_start + following_reference.end())
+                )
+            elif is_shortcut_reference:
+                reference_label_spans.append((label_start, label_end))
 
 
 def _mask_autolinks(text: str, characters: list[str], masked: list[bool]) -> None:
@@ -263,7 +310,7 @@ def _mask_autolinks(text: str, characters: list[str], masked: list[bool]) -> Non
             position += 1
             continue
         close = text.find(">", position + 1)
-        if close < 0 or "\n" in text[position:close]:
+        if close < 0 or LINE_BREAK_PATTERN.search(text, position, close):
             position += 1
             continue
         address = text[position + 1 : close]
@@ -283,34 +330,51 @@ def _mask_bare_urls(text: str, characters: list[str], masked: list[bool]) -> Non
             _blank_range(text, characters, masked, url.start(), url.end())
 
 
-def strip_markdown_skips(text: str) -> str:
+def strip_markdown_skips(
+    text: str,
+    reference_label_spans: list[tuple[int, int]] | None = None,
+) -> str:
     characters = list(text)
     masked = [False] * len(text)
     _mask_fenced_code(text, characters, masked)
     _mask_inline_code(text, characters, masked)
     _mask_link_targets(text, characters, masked)
-    _mask_reference_targets(text, characters, masked)
+    _mask_reference_targets(
+        text,
+        characters,
+        masked,
+        reference_label_spans if reference_label_spans is not None else [],
+    )
     _mask_autolinks(text, characters, masked)
     _mask_bare_urls(text, characters, masked)
     return "".join(characters)
 
 
 def scan_todo_text(text: str) -> list[TextHit]:
-    searchable = strip_markdown_skips(text)
-    original_lines = text.split("\n")
-    searchable_lines = searchable.split("\n")
+    reference_label_spans: list[tuple[int, int]] = []
+    searchable = strip_markdown_skips(text, reference_label_spans)
+    original_lines = LINE_BREAK_PATTERN.split(text)
+    searchable_lines = LINE_BREAK_PATTERN.split(searchable)
+    line_starts = [
+        0,
+        *(newline.end() for newline in LINE_BREAK_PATTERN.finditer(searchable)),
+    ]
     hits: list[TextHit] = []
-    for line_number, (original, line) in enumerate(
-        zip(original_lines, searchable_lines), start=1
+    for line_number, (original, line, line_start) in enumerate(
+        zip(original_lines, searchable_lines, line_starts), start=1
     ):
-        if original.endswith("\r"):
-            original = original[:-1]
-            line = line[:-1]
         matched_spans: list[tuple[int, int]] = []
         matched_rules: set[str] = set()
         for rule in RULES:
             for match in rule.pattern.finditer(line):
                 span = match.span()
+                absolute_span = (line_start + span[0], line_start + span[1])
+                if rule is RULE_STATUS_LABEL and any(
+                    label_start <= absolute_span[0]
+                    and absolute_span[1] <= label_end
+                    for label_start, label_end in reference_label_spans
+                ):
+                    continue
                 if rule.name in matched_rules or any(
                     span[0] < previous_end and previous_start < span[1]
                     for previous_start, previous_end in matched_spans
@@ -341,37 +405,94 @@ def list_worktree_todo_paths(repository: Path) -> list[str]:
     )
 
 
-def read_index_entries(repository: Path) -> dict[str, tuple[str, str]]:
-    result = run_git(repository, "ls-files", "--stage", "-z", check=True)
-    entries: dict[str, tuple[str, str]] = {}
+def read_index_entries(repository: Path) -> dict[str, list[str]]:
+    result = run_git(repository, "ls-files", "-s", "-z", check=True)
+    entries: dict[str, list[str]] = {}
     for record in result.stdout.split("\0"):
         if not record:
             continue
         metadata, path = record.split("\t", 1)
-        mode, object_id, stage = metadata.split(" ", 2)
-        if stage == "0":
-            entries[path] = (mode, object_id)
+        _mode, object_id, _stage = metadata.split(" ", 2)
+        if path.rsplit("/", 1)[-1] == "TODO.md":
+            entries.setdefault(path, []).append(object_id)
     return entries
 
 
-def differs_from_index(repository: Path, path: str, object_id: str) -> bool:
-    result = run_git(
-        repository,
-        "hash-object",
-        "--no-filters",
-        "--",
-        path,
-        check=False,
+def read_index_blobs(
+    repository: Path,
+    index_entries: dict[str, list[str]],
+) -> dict[str, bytes | None]:
+    object_ids = sorted(
+        {object_id for entries in index_entries.values() for object_id in entries}
     )
+    if not object_ids:
+        return {}
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), "cat-file", "--batch"],
+            input=("\n".join(object_ids) + "\n").encode("ascii"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError as error:
+        raise ValueError(f"无法运行 git cat-file：{error}") from error
     if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip() or "git hash-object 失败"
-        raise ValueError(detail)
-    return result.stdout.strip() != object_id
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise ValueError(detail or f"git cat-file 失败，退出码 {result.returncode}")
+
+    blobs: dict[str, bytes | None] = {}
+    output = result.stdout
+    position = 0
+    while position < len(output):
+        header_end = output.find(b"\n", position)
+        if header_end < 0:
+            raise ValueError("无法解析 git cat-file --batch 的对象头")
+        fields = output[position:header_end].split()
+        position = header_end + 1
+        if len(fields) == 2 and fields[1] == b"missing":
+            raise ValueError("git cat-file --batch 找不到暂存对象")
+        if len(fields) != 3:
+            raise ValueError("无法解析 git cat-file --batch 的对象头")
+        try:
+            object_id = fields[0].decode("ascii")
+            object_type = fields[1]
+            object_size = int(fields[2])
+        except (UnicodeDecodeError, ValueError) as error:
+            raise ValueError("无法解析 git cat-file --batch 的对象头") from error
+        object_end = position + object_size
+        if object_end >= len(output) or output[object_end : object_end + 1] != b"\n":
+            raise ValueError("git cat-file --batch 返回的对象长度不完整")
+        blobs[object_id] = (
+            output[position:object_end] if object_type == b"blob" else None
+        )
+        position = object_end + 1
+    return blobs
+
+
+def scan_todo_bytes(path: str, content: bytes, staged: bool = False) -> list[TodoViolation]:
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        return [
+            TodoViolation(
+                path,
+                1,
+                "UTF-8 编码",
+                "无法按 UTF-8 解码 TODO.md",
+                staged,
+            )
+        ]
+    return [
+        TodoViolation(path, hit.line_number, hit.rule, hit.original, staged)
+        for hit in scan_todo_text(text)
+    ]
 
 
 def check_todo_files(repository: Path) -> list[TodoViolation]:
     index_entries = read_index_entries(repository)
-    violations: list[TodoViolation] = []
+    index_blobs = read_index_blobs(repository, index_entries)
+    worktree_violations: list[TodoViolation] = []
     for path in list_worktree_todo_paths(repository):
         target = repository / path
         try:
@@ -384,32 +505,45 @@ def check_todo_files(repository: Path) -> list[TodoViolation]:
             content = target.read_bytes()
         except OSError as error:
             raise ValueError(f"无法读取 TODO.md：{path}：{error}") from error
-        try:
-            text = content.decode("utf-8")
-        except UnicodeDecodeError:
-            violations.append(
-                TodoViolation(path, 1, "UTF-8 编码", "无法按 UTF-8 解码 TODO.md")
-            )
-        else:
-            violations.extend(
-                TodoViolation(path, hit.line_number, hit.rule, hit.original)
-                for hit in scan_todo_text(text)
-            )
-        indexed = index_entries.get(path)
-        if indexed and differs_from_index(repository, path, indexed[1]):
-            violations.append(
-                TodoViolation(
-                    path,
-                    1,
-                    "暂存版本与工作树不同",
-                    "请先 git add 或还原 TODO.md",
+        worktree_violations.extend(scan_todo_bytes(path, content))
+
+    worktree_keys = {
+        (violation.path, violation.line_number, violation.rule, violation.original)
+        for violation in worktree_violations
+    }
+    staged_violations: list[TodoViolation] = []
+    for path, object_ids in index_entries.items():
+        for object_id in object_ids:
+            content = index_blobs.get(object_id)
+            if content is None:
+                continue
+            for violation in scan_todo_bytes(path, content, staged=True):
+                key = (
+                    violation.path,
+                    violation.line_number,
+                    violation.rule,
+                    violation.original,
                 )
-            )
+                if key not in worktree_keys:
+                    staged_violations.append(violation)
+
+    violations = worktree_violations + staged_violations
+    unique_violations = {
+        (
+            violation.path,
+            violation.line_number,
+            violation.rule,
+            violation.original,
+            violation.staged,
+        ): violation
+        for violation in violations
+    }
     return sorted(
-        violations,
+        unique_violations.values(),
         key=lambda violation: (
             violation.path,
             violation.line_number,
+            violation.staged,
             violation.rule,
             violation.original,
         ),
@@ -417,11 +551,12 @@ def check_todo_files(repository: Path) -> list[TodoViolation]:
 
 
 def display_text(value: str) -> str:
+    escaped_backslashes = value.replace("\\", "\\\\")
     return "".join(
         character
         if character.isprintable()
         else character.encode("unicode_escape").decode("ascii")
-        for character in value
+        for character in escaped_backslashes
     )
 
 
@@ -454,9 +589,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     for violation in violations:
+        rule = f"暂存版本的{violation.rule}" if violation.staged else violation.rule
         print(
             f"{display_text(violation.path)}:{violation.line_number}: "
-            f"{violation.rule}：{display_text(violation.original)}",
+            f"{rule}：{display_text(violation.original)}",
             file=sys.stderr,
         )
     if violations:

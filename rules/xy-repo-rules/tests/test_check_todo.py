@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -6,6 +7,7 @@ from pathlib import Path
 
 
 CHECKER = Path(__file__).resolve().parents[1] / "check_todo.py"
+GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 sys.path.insert(0, str(CHECKER.parent))
 from check_todo import scan_todo_text  # noqa: E402
 
@@ -37,8 +39,9 @@ class StatusMarkTests(unittest.TestCase):
             ("关闭该条", "完成后关闭该条"),
             ("关闭其他项", "完成后关闭其他项"),
             ("关闭其余项", "完成后关闭其余项"),
-            ("未勾复选框", "- [ ] x"),
+            ("小写已勾复选框", "- [x] x"),
             ("大写已勾复选框", "1. [X] x"),
+            ("四格缩进的嵌套复选框", "    - [x] nested"),
             ("删除线", "~~x~~"),
             ("del 删除线标签", "<del>x</del>"),
             ("s 删除线标签", "<s>x</s>"),
@@ -71,6 +74,7 @@ class StatusMarkTests(unittest.TestCase):
             ("业务状态字段", "持久订单状态"),
             ("表格完成条件", "| 待办与完成条件 |"),
             ("表格里作为是的勾号", "| ✓ |"),
+            ("未勾复选框", "- [ ] x"),
             ("行内代码中的状态词", "保留 `已完成。` 作为示例"),
             ("围栏代码中的状态词", "```text\nR47 已完成。\n```"),
             ("单个波浪号范围", "1~3"),
@@ -93,19 +97,36 @@ class StatusMarkTests(unittest.TestCase):
 
         self.assertEqual([hit.line_number for hit in hits], [3])
 
+    def test_crlf_cr_and_lf_each_advance_the_line_number(self) -> None:
+        examples = (
+            ("LF", "标题\nR47 已完成。", 2),
+            ("CRLF", "标题\r\nR47 已完成。", 2),
+            ("CR", "标题\rR47 已完成。", 2),
+        )
+        for ending, text, expected_line in examples:
+            with self.subTest(ending=ending):
+                self.assertEqual(
+                    [hit.line_number for hit in scan_todo_text(text)],
+                    [expected_line],
+                )
+
 
 class SkippedRegionTests(unittest.TestCase):
     def test_markdown_skipped_regions_do_not_report_status_words(self) -> None:
         examples = (
             ("反引号围栏及其围栏行", "```\nR47 已完成。\n```\n"),
             ("波浪号围栏及其围栏行", "~~~\nR47 已完成。\n~~~\n"),
+            ("混用围栏字符不能结束代码块", "````text\n```~\nR47 已完成。\n````\n"),
             ("行内代码", "示例 `R47 已完成。` 不作状态标记"),
             ("尖括号链接目标和中文括号文件名", "参见 [试验记录](<runs/已修复并验收（2026-09-23）.md>)"),
             ("普通链接目标", "参见 [试验记录](runs/已收尾.md)"),
             ("链接文字不是状态标签", "[x](链接) [完成](链接)"),
-            ("引用式链接定义目标", "[试验记录]: <runs/已收尾.md>"),
-            ("自动链接", "<https://example.test/已完成>"),
-            ("裸 URL", "记录见 https://example.test/已修复"),
+            ("引用式链接定义目标", "[试验记录]: <runs/已收尾。md>"),
+            ("完整引用文字不是状态标签", "[完成][完成记录]\n[完成记录]: /runs.md"),
+            ("折叠引用文字不是状态标签", "[完成][]\n[完成]: /runs.md"),
+            ("捷径引用文字不是状态标签", "[完成]\n[完成]: /runs.md"),
+            ("自动链接", "<https://example.test/已完成。>"),
+            ("裸 URL", "记录见 https://example.test/已完成。"),
         )
         for description, text in examples:
             with self.subTest(description=description):
@@ -135,6 +156,7 @@ class CommandLineSupport(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
     @staticmethod
@@ -143,6 +165,7 @@ class CommandLineSupport(unittest.TestCase):
             ["git", "-C", str(repository), *arguments],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
 
     def add_committed_todo(self, repository: Path, path: str, content: str | bytes) -> Path:
@@ -210,16 +233,28 @@ class CommandLineTests(CommandLineSupport):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_skips_tracked_todo_deleted_from_worktree(self) -> None:
+    def test_skips_clean_tracked_todo_deleted_from_worktree(self) -> None:
         repository = self.create_repository()
-        target = self.add_committed_todo(repository, "TODO.md", "R47 已完成。\n")
+        target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
         target.unlink()
 
         result = self.run_checker(repository)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_reports_staged_version_that_differs_from_clean_worktree(self) -> None:
+    def test_scans_staged_violation_after_worktree_delete(self) -> None:
+        repository = self.create_repository()
+        target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
+        target.write_text("R47 已完成。\n", encoding="utf-8")
+        self.git(repository, "add", "TODO.md")
+        target.unlink()
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("TODO.md:1: 暂存版本的状态词收住分句：R47 已完成。", result.stderr)
+
+    def test_scans_staged_violation_after_worktree_clean(self) -> None:
         repository = self.create_repository()
         target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
         target.write_text("R47 已完成。\n", encoding="utf-8")
@@ -229,10 +264,44 @@ class CommandLineTests(CommandLineSupport):
         result = self.run_checker(repository)
 
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("TODO.md:1: 暂存版本的状态词收住分句：R47 已完成。", result.stderr)
+
+    def test_scans_staged_violation_after_worktree_type_change(self) -> None:
+        repository = self.create_repository()
+        target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
+        target.write_text("R47 已完成。\n", encoding="utf-8")
+        self.git(repository, "add", "TODO.md")
+        target.unlink()
+        target.mkdir()
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(
-            "TODO.md:1: 暂存版本与工作树不同：请先 git add 或还原 TODO.md",
+            "TODO.md:1: 暂存版本的状态词收住分句：R47 已完成。",
             result.stderr,
         )
+
+    def test_allows_clean_content_difference_between_index_and_worktree(self) -> None:
+        repository = self.create_repository()
+        target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
+        target.write_text("另一条仍未完成的待办\n", encoding="utf-8")
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_clean_crlf_checkout_is_not_a_staged_difference(self) -> None:
+        repository = self.create_repository()
+        (repository / ".gitattributes").write_text("TODO.md text eol=crlf\n", encoding="utf-8")
+        self.git(repository, "add", ".gitattributes")
+        self.git(repository, "commit", "--quiet", "-m", "设置待办换行属性")
+        target = self.add_committed_todo(repository, "TODO.md", "仍有待办\n")
+        target.unlink()
+        self.git(repository, "checkout-index", "--force", "--", "TODO.md")
+
+        self.assertIn(b"\r\n", target.read_bytes())
+        self.assertEqual(self.run_checker(repository).returncode, 0)
 
     def test_checks_nested_todo_but_not_similar_names(self) -> None:
         repository = self.create_repository()
@@ -280,12 +349,27 @@ class CommandLineTests(CommandLineSupport):
         self.assertIn(r"bad\nFAKE/TODO.md:1:", output_lines[0])
         self.assertIn(r"\x1b[31m", output_lines[0])
 
+    def test_escapes_literal_backslashes_in_path_and_original_line(self) -> None:
+        repository = self.create_repository()
+        directory = repository / r"literal\nFAKE"
+        directory.mkdir()
+        (directory / "TODO.md").write_text(r"R47 已完成。\x1b" + "\n", encoding="utf-8")
+
+        result = self.run_checker(repository)
+
+        output_lines = result.stderr.splitlines()
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(len(output_lines), 2, result.stderr)
+        self.assertIn(r"literal\\nFAKE/TODO.md:1:", output_lines[0])
+        self.assertIn(r"R47 已完成。\\x1b", output_lines[0])
+
     def test_rejects_relative_repo_path(self) -> None:
         result = subprocess.run(
             [sys.executable, str(CHECKER), "--repo", "relative/path"],
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
@@ -305,6 +389,7 @@ class CommandLineTests(CommandLineSupport):
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

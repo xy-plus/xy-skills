@@ -138,11 +138,12 @@ def path_size(path: str, entries_by_path: dict[str, list[IndexEntry]], sizes: di
 
 
 def display_path(path: str) -> str:
+    escaped_backslashes = path.replace("\\", "\\\\")
     return "".join(
         character
         if character.isprintable()
         else character.encode("unicode_escape").decode("ascii")
-        for character in path
+        for character in escaped_backslashes
     )
 
 

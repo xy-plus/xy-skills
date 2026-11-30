@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 CHECKER = Path(__file__).resolve().parents[1] / "check_file_size.py"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 ALLOWLIST_REASON = "用于测试的批准理由"
+GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 class CheckFileSizeTests(unittest.TestCase):
@@ -25,11 +27,13 @@ class CheckFileSizeTests(unittest.TestCase):
             ["git", "-C", str(repository), "init", "--quiet"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             ["git", "-C", str(repository), "config", "user.name", "File Size Tests"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             [
@@ -43,6 +47,7 @@ class CheckFileSizeTests(unittest.TestCase):
             ],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
 
         for path, size in file_sizes.items():
@@ -65,11 +70,13 @@ class CheckFileSizeTests(unittest.TestCase):
             ["git", "-C", str(repository), "add", "--all"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             ["git", "-C", str(repository), "commit", "--quiet", "-m", "初始状态"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         return repository
 
@@ -79,6 +86,7 @@ class CheckFileSizeTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
     def assert_violation(
@@ -210,6 +218,7 @@ class CheckFileSizeTests(unittest.TestCase):
             ["git", "-C", str(repository), "add", "--", "pending.bin"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
 
         result = self.run_checker(repository)
@@ -235,6 +244,16 @@ class CheckFileSizeTests(unittest.TestCase):
         self.assertIn(r"bad\nFAKE-OK.bin", result.stderr)
         self.assertIn("100001 字节", result.stderr)
 
+    def test_escapes_literal_backslash_in_violation_path(self) -> None:
+        path = r"bad\nFAKE-OK.bin"
+        repository = self.create_repository({path: 100_001})
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn(r"bad\\nFAKE-OK.bin", result.stderr)
+
     def test_skips_gitlink_entry(self) -> None:
         repository = self.create_repository({})
         nested_repository = repository / "module"
@@ -243,11 +262,13 @@ class CheckFileSizeTests(unittest.TestCase):
             ["git", "-C", str(nested_repository), "init", "--quiet"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             ["git", "-C", str(nested_repository), "config", "user.name", "Nested Tests"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             [
@@ -261,27 +282,32 @@ class CheckFileSizeTests(unittest.TestCase):
             ],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         (nested_repository / "large.bin").write_bytes(b"x" * 500_000)
         subprocess.run(
             ["git", "-C", str(nested_repository), "add", "--all"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             ["git", "-C", str(nested_repository), "commit", "--quiet", "-m", "nested"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         subprocess.run(
             ["git", "-C", str(repository), "add", "--", "module"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         indexed_entries = subprocess.run(
             ["git", "-C", str(repository), "ls-files", "-s"],
             check=True,
             capture_output=True,
+            env=GIT_ENV,
         )
         self.assertIn(b"160000", indexed_entries.stdout)
 
@@ -319,6 +345,7 @@ class CheckFileSizeTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
         diagnostic = result.stdout + result.stderr
@@ -344,6 +371,7 @@ class CheckFileSizeTests(unittest.TestCase):
             capture_output=True,
             text=True,
             check=False,
+            env=GIT_ENV,
         )
 
         diagnostic = result.stdout + result.stderr
