@@ -5,13 +5,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 CHECKER = Path(__file__).resolve().parents[1] / "check_todo.py"
 GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 from checker_test_support import run_checker_command  # noqa: E402
 sys.path.insert(0, str(CHECKER.parent))
-from check_todo import scan_todo_text  # noqa: E402
+from check_todo import (  # noqa: E402
+    checker_checkout_revision,
+    read_index_blobs,
+    scan_todo_text,
+)
 
 
 class StatusMarkTests(unittest.TestCase):
@@ -118,6 +123,7 @@ class SkippedRegionTests(unittest.TestCase):
         examples = (
             ("反引号围栏及其围栏行", "```\nR47 已完成。\n```\n"),
             ("波浪号围栏及其围栏行", "~~~\nR47 已完成。\n~~~\n"),
+            ("引用块里的多层围栏代码", "> > ````text\n> > R47 已完成。\n> > `````\n"),
             ("混用围栏字符不能结束代码块", "````text\n```~\nR47 已完成。\n````\n"),
             ("行内代码", "示例 `R47 已完成。` 不作状态标记"),
             ("尖括号链接目标和中文括号文件名", "参见 [试验记录](<runs/已修复并验收（2026-09-23）.md>)"),
@@ -179,14 +185,21 @@ class CommandLineSupport(unittest.TestCase):
         self.git(repository, "commit", "--quiet", "-m", "添加待办")
         return target
 
-    def copy_checker_to(self, repository: Path) -> Path:
+    def copy_checker_to(self, repository: Path, include_helper: bool = True) -> Path:
         checker = repository / "rules" / "xy-repo-rules" / "check_todo.py"
         checker.parent.mkdir(parents=True)
         shutil.copy2(CHECKER, checker)
-        helper = repository / "repository-care" / "xy-repo-map" / "repo_map_lib"
-        helper.mkdir(parents=True)
-        source_helper = Path(__file__).resolve().parents[3] / "repository-care" / "xy-repo-map" / "repo_map_lib" / "git_repository.py"
-        shutil.copy2(source_helper, helper / "git_repository.py")
+        if include_helper:
+            helper = repository / "repository-care" / "xy-repo-map" / "repo_map_lib"
+            helper.mkdir(parents=True)
+            source_helper = (
+                Path(__file__).resolve().parents[3]
+                / "repository-care"
+                / "xy-repo-map"
+                / "repo_map_lib"
+                / "git_repository.py"
+            )
+            shutil.copy2(source_helper, helper / "git_repository.py")
         return checker
 
     @staticmethod
@@ -298,6 +311,40 @@ class CommandLineTests(CommandLineSupport):
             "TODO.md:1: 暂存版本的状态词收住分句：R47 已完成。",
             result.stderr,
         )
+
+    def test_skips_staged_symbolic_link_named_todo(self) -> None:
+        repository = self.create_repository()
+        target = repository / "docs" / "已完成"
+        target.parent.mkdir()
+        target.write_text("这是普通文档\n", encoding="utf-8")
+        (repository / "TODO.md").symlink_to("docs/已完成")
+        self.git(repository, "add", "TODO.md", "docs/已完成")
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_skips_staged_gitlink_named_todo(self) -> None:
+        repository = self.create_repository()
+        nested_repository = repository / "TODO.md"
+        nested_repository.mkdir()
+        self.git(nested_repository, "init", "--quiet")
+        self.git(nested_repository, "config", "--local", "user.name", "TODO Tests")
+        self.git(
+            nested_repository,
+            "config",
+            "--local",
+            "user.email",
+            "todo-tests@example.invalid",
+        )
+        (nested_repository / "seed.txt").write_text("种子文件\n", encoding="utf-8")
+        self.git(nested_repository, "add", "--all")
+        self.git(nested_repository, "commit", "--quiet", "-m", "R47 已完成。")
+        self.git(repository, "add", "TODO.md")
+
+        result = self.run_checker(repository)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_allows_clean_content_difference_between_index_and_worktree(self) -> None:
         repository = self.create_repository()
@@ -417,6 +464,74 @@ class SelfCheckTest(CommandLineSupport):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout, f"xy-skills 检出：{repository}@{head}\n")
 
+    def test_checker_identity_uses_one_git_query(self) -> None:
+        repository = Path(__file__).resolve().parents[3]
+        common_directory = repository.parents[1] / ".git"
+        head = "a" * 40
+        result = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=f"{repository}\n{common_directory}\n{head}\n",
+            stderr="",
+        )
+
+        with patch("check_todo.run_git", return_value=result) as run_git:
+            self.assertEqual(checker_checkout_revision(), head)
+
+        run_git.assert_called_once_with(
+            repository,
+            "rev-parse",
+            "--show-toplevel",
+            "--path-format=absolute",
+            "--git-common-dir",
+            "HEAD",
+            check=False,
+        )
+
+    def test_escapes_newline_in_xy_skills_checkout_path(self) -> None:
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        repository = Path(temporary_directory.name) / "line\nbreak" / "xy-skills"
+        repository.mkdir(parents=True)
+        self.git(repository, "init", "--quiet")
+        self.git(repository, "config", "--local", "user.name", "TODO Tests")
+        self.git(repository, "config", "--local", "user.email", "todo-tests@example.invalid")
+        (repository / "seed.txt").write_text("种子文件\n", encoding="utf-8")
+        self.git(repository, "add", "--all")
+        self.git(repository, "commit", "--quiet", "-m", "初始状态")
+        checker = self.copy_checker_to(repository)
+
+        result = self.run_copied_checker(checker, repository)
+        head = subprocess.run(
+            ["git", "-C", str(repository), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=GIT_ENV,
+        ).stdout.strip()
+
+        expected_root = str(repository).replace("\n", r"\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            result.stdout,
+            f"xy-skills 检出：{expected_root}@{head}\n",
+        )
+
+    def test_checker_without_shared_helper_exits_cleanly(self) -> None:
+        repository = self.create_repository()
+        checker = self.copy_checker_to(repository, include_helper=False)
+        isolated_environment = GIT_ENV | {"PYTHONPATH": ""}
+
+        result = run_checker_command(
+            [sys.executable, str(checker), "--repo", str(repository)],
+            isolated_environment,
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("检查器不在 xy-skills 检出根里：", result.stderr)
+
+
     def test_rejects_checker_copied_into_another_git_repository(self) -> None:
         repository = self.create_repository()
         checker = self.copy_checker_to(repository)
@@ -438,3 +553,26 @@ class SelfCheckTest(CommandLineSupport):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertIn("检查器不在 xy-skills 检出根里：", result.stderr)
+
+
+class IndexBlobTests(unittest.TestCase):
+    def test_reader_omits_non_blob_objects(self) -> None:
+        repository = Path("/tmp/测试仓")
+        blob_id = "a" * 40
+        commit_id = "b" * 40
+        blob = "待办文本\n".encode("utf-8")
+        commit = b"tree " + b"c" * 40 + b"\n\nmessage\n"
+        output = (
+            f"{blob_id} blob {len(blob)}\n".encode("ascii")
+            + blob
+            + b"\n"
+            + f"{commit_id} commit {len(commit)}\n".encode("ascii")
+            + commit
+            + b"\n"
+        )
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=output, stderr=b"")
+
+        with patch("check_todo.subprocess.run", return_value=result):
+            blobs = read_index_blobs(repository, {blob_id, commit_id})
+
+        self.assertEqual(blobs, {blob_id: blob})

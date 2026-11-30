@@ -4,6 +4,7 @@
 检查器只挡状态标记，不推断正文叙述是否已经做完；没有标记的完成事项仍需靠规范和审查发现。
 业务状态恰好收住分句时也可能被挡，可改写成“关着”“关掉后”。缩进行一律当正文查；代码示例写在围栏里。
 各仓闸只传 xy-skills 路径，因此身份与版本由检查器在一处核验；五个闸不各自重复 git 检查，也不引入护栏计数。
+版本行里的 HEAD 只标识提交，不包含未提交的检查器改动。
 """
 
 import argparse
@@ -17,11 +18,21 @@ import sys
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "xy-repo-map"))
-from repo_map_lib.git_repository import (  # noqa: E402
-    ArgumentError,
-    require_repository_root,
-    run_git,
-)
+try:
+    from repo_map_lib.git_repository import (  # noqa: E402
+        ArgumentError,
+        require_repository_root,
+        run_git,
+    )
+except ImportError as error:
+    if __name__ == "__main__":
+        print(
+            "检查器不在 xy-skills 检出根里：无法导入共用 Git 辅助："
+            f"{error}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2) from None
+    raise
 
 
 STATUS_WORDS = (
@@ -57,6 +68,7 @@ MARKER_WITH_EMPHASIS_PATTERN = rf"(?:{EMPHASIZED_MARK_PATTERN}|{MARK_PATTERN})"
 CLAUSE_PUNCTUATION_PATTERN = r"(?:[，,。；;：:！!？?]|\.)"
 SENTENCE_END_PATTERN = r"(?:[。；;！!？?]|\.)"
 LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
+NON_REGULAR_INDEX_MODES = {"120000", "160000"}
 
 
 @dataclass(frozen=True)
@@ -161,11 +173,19 @@ def _line_ranges(text: str):
         yield start, len(text), len(text)
 
 
+def _strip_blockquote_prefix(line: str) -> str:
+    while True:
+        prefix = re.match(r"^ {0,3}>[ \t]*", line)
+        if prefix is None:
+            return line
+        line = line[prefix.end() :]
+
+
 def _mask_fenced_code(text: str, characters: list[str], masked: list[bool]) -> None:
     marker = ""
     length = 0
     for start, end, content_end in _line_ranges(text):
-        line = text[start:content_end]
+        line = _strip_blockquote_prefix(text[start:content_end])
         if not marker:
             opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
             if opening:
@@ -406,26 +426,24 @@ def list_worktree_todo_paths(repository: Path) -> list[str]:
     )
 
 
-def read_index_entries(repository: Path) -> dict[str, list[str]]:
+def read_index_entries(repository: Path) -> dict[str, list[tuple[str, str]]]:
     result = run_git(repository, "ls-files", "-s", "-z", check=True)
-    entries: dict[str, list[str]] = {}
+    entries: dict[str, list[tuple[str, str]]] = {}
     for record in result.stdout.split("\0"):
         if not record:
             continue
         metadata, path = record.split("\t", 1)
-        _mode, object_id, _stage = metadata.split(" ", 2)
+        mode, object_id, _stage = metadata.split(" ", 2)
         if path.rsplit("/", 1)[-1] == "TODO.md":
-            entries.setdefault(path, []).append(object_id)
+            entries.setdefault(path, []).append((mode, object_id))
     return entries
 
 
 def read_index_blobs(
     repository: Path,
-    index_entries: dict[str, list[str]],
-) -> dict[str, bytes | None]:
-    object_ids = sorted(
-        {object_id for entries in index_entries.values() for object_id in entries}
-    )
+    object_ids: set[str],
+) -> dict[str, bytes]:
+    object_ids = sorted(object_ids)
     if not object_ids:
         return {}
     try:
@@ -442,7 +460,7 @@ def read_index_blobs(
         detail = result.stderr.decode("utf-8", errors="replace").strip()
         raise ValueError(detail or f"git cat-file 失败，退出码 {result.returncode}")
 
-    blobs: dict[str, bytes | None] = {}
+    blobs: dict[str, bytes] = {}
     output = result.stdout
     position = 0
     while position < len(output):
@@ -464,9 +482,8 @@ def read_index_blobs(
         object_end = position + object_size
         if object_end >= len(output) or output[object_end : object_end + 1] != b"\n":
             raise ValueError("git cat-file --batch 返回的对象长度不完整")
-        blobs[object_id] = (
-            output[position:object_end] if object_type == b"blob" else None
-        )
+        if object_type == b"blob":
+            blobs[object_id] = output[position:object_end]
         position = object_end + 1
     return blobs
 
@@ -492,7 +509,13 @@ def scan_todo_bytes(path: str, content: bytes, staged: bool = False) -> list[Tod
 
 def check_todo_files(repository: Path) -> list[TodoViolation]:
     index_entries = read_index_entries(repository)
-    index_blobs = read_index_blobs(repository, index_entries)
+    index_object_ids = {
+        object_id
+        for entries in index_entries.values()
+        for mode, object_id in entries
+        if mode not in NON_REGULAR_INDEX_MODES
+    }
+    index_blobs = read_index_blobs(repository, index_object_ids)
     worktree_violations: list[TodoViolation] = []
     for path in list_worktree_todo_paths(repository):
         target = repository / path
@@ -513,8 +536,10 @@ def check_todo_files(repository: Path) -> list[TodoViolation]:
         for violation in worktree_violations
     }
     staged_violations: list[TodoViolation] = []
-    for path, object_ids in index_entries.items():
-        for object_id in object_ids:
+    for path, entries in index_entries.items():
+        for mode, object_id in entries:
+            if mode in NON_REGULAR_INDEX_MODES:
+                continue
             content = index_blobs.get(object_id)
             if content is None:
                 continue
@@ -562,41 +587,33 @@ def display_text(value: str) -> str:
 
 
 def checker_checkout_revision() -> str:
-    root_result = run_git(
+    identity_result = run_git(
         REPOSITORY_ROOT,
         "rev-parse",
         "--show-toplevel",
-        check=False,
-    )
-    if root_result.returncode != 0:
-        detail = root_result.stderr.strip() or "无法读取检查器所在仓根"
-        raise ValueError(detail)
-    actual_root = Path(root_result.stdout.strip()).resolve()
-    if actual_root != REPOSITORY_ROOT:
-        raise ValueError(f"检查器上两级目录不是 git 检出根，git 仓根为：{actual_root}")
-
-    common_result = run_git(
-        REPOSITORY_ROOT,
-        "rev-parse",
         "--path-format=absolute",
         "--git-common-dir",
+        "HEAD",
         check=False,
     )
-    if common_result.returncode != 0:
-        detail = common_result.stderr.strip() or "无法读取 git common-dir"
+    if identity_result.returncode != 0:
+        detail = identity_result.stderr.strip() or "无法读取检查器所在检出身份"
         raise ValueError(detail)
-    common_directory = Path(common_result.stdout.strip()).resolve()
+    output = identity_result.stdout
+    root_prefix = f"{REPOSITORY_ROOT}\n"
+    if not output.startswith(root_prefix):
+        raise ValueError("检查器上两级目录不是 git 检出根")
+    revision_match = re.search(r"\n((?:[0-9a-f]{40}|[0-9a-f]{64}))\n?$", output)
+    if revision_match is None:
+        raise ValueError("无法解析检查器检出根、git common-dir 与 HEAD")
+    common_path = output[len(root_prefix) : revision_match.start()]
+    common_directory = Path(common_path).resolve()
     if common_directory.parent.name != "xy-skills":
         raise ValueError(
             "git common-dir 的父目录名不是 xy-skills："
             f"{common_directory.parent.name}"
         )
-
-    head_result = run_git(REPOSITORY_ROOT, "rev-parse", "HEAD", check=False)
-    if head_result.returncode != 0:
-        detail = head_result.stderr.strip() or "无法读取检查器检出版本"
-        raise ValueError(detail)
-    return head_result.stdout.strip()
+    return revision_match.group(1)
 
 
 class ChineseArgumentParser(argparse.ArgumentParser):
@@ -622,7 +639,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as error:
         print(f"检查器不在 xy-skills 检出根里：{error}", file=sys.stderr)
         return 2
-    print(f"xy-skills 检出：{REPOSITORY_ROOT}@{revision}")
+    print(f"xy-skills 检出：{display_text(str(REPOSITORY_ROOT))}@{revision}")
 
     try:
         repository = require_repository_root(arguments.repo)
