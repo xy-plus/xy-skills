@@ -11,6 +11,7 @@ CHECKER = Path(__file__).resolve().parents[1] / "check_file_size.py"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 ALLOWLIST_REASON = "用于测试的批准理由"
 GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+from checker_test_support import run_checker_command  # noqa: E402
 
 
 class CheckFileSizeTests(unittest.TestCase):
@@ -80,13 +81,7 @@ class CheckFileSizeTests(unittest.TestCase):
         command = [sys.executable, str(CHECKER), *arguments]
         if repository is not None:
             command.extend(["--repo", str(repository)])
-        return subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        return run_checker_command(command, GIT_ENV)
 
     def assert_violation(
         self,

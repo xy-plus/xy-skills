@@ -8,6 +8,7 @@ from pathlib import Path
 
 CHECKER = Path(__file__).resolve().parents[1] / "check_todo.py"
 GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+from checker_test_support import run_checker_command  # noqa: E402
 sys.path.insert(0, str(CHECKER.parent))
 from check_todo import scan_todo_text  # noqa: E402
 
@@ -155,13 +156,7 @@ class CommandLineSupport(unittest.TestCase):
             if repository is None
             else [sys.executable, str(CHECKER), "--repo", str(repository)]
         )
-        return subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        return run_checker_command(command, GIT_ENV)
 
     @staticmethod
     def git(repository: Path, *arguments: str) -> None:
