@@ -382,26 +382,23 @@ def _is_reference_destination_line(line: str) -> bool:
     ) is not None
 
 
-def _mask_next_line_reference_target(
+def _next_reference_target_range(
     text: str,
-    characters: list[str],
-    masked: list[bool],
     lines: list[tuple[int, int, int]],
     line_index: int,
     definition_start: int,
     definition: re.Match[str],
-) -> None:
+) -> tuple[int, int] | None:
     content_end = lines[line_index][2]
     if text[definition_start + definition.end() : content_end].strip(" \t"):
-        return
+        return None
     if line_index + 1 >= len(lines):
-        return
+        return None
     target_start, target_end, target_content_end = lines[line_index + 1]
     target_line = text[target_start:target_content_end]
-    if any(masked[target_start:target_content_end]):
-        return
     if _is_reference_destination_line(target_line):
-        _blank_range(text, characters, masked, target_start, target_end)
+        return target_start, target_end
+    return None
 
 
 def _mask_reference_targets(
@@ -425,15 +422,17 @@ def _mask_reference_targets(
         definition = definition_matches.get(start)
         if definition:
             _blank_range(text, characters, masked, start + definition.end(), end)
-            _mask_next_line_reference_target(
+            target_range = _next_reference_target_range(
                 text,
-                characters,
-                masked,
                 lines,
                 line_index,
                 start,
                 definition,
             )
+            if target_range is not None and not any(
+                masked[target_range[0] : target_range[1]]
+            ):
+                _blank_range(text, characters, masked, *target_range)
 
         for label in re.finditer(r"(?<!\\)\[([^\]\r\n]*)\]", line):
             label_start = start + label.start()
