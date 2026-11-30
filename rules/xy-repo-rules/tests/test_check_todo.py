@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -177,6 +178,23 @@ class CommandLineSupport(unittest.TestCase):
         self.git(repository, "add", "--all")
         self.git(repository, "commit", "--quiet", "-m", "添加待办")
         return target
+
+    def copy_checker_to(self, repository: Path) -> Path:
+        checker = repository / "rules" / "xy-repo-rules" / "check_todo.py"
+        checker.parent.mkdir(parents=True)
+        shutil.copy2(CHECKER, checker)
+        helper = repository / "repository-care" / "xy-repo-map" / "repo_map_lib"
+        helper.mkdir(parents=True)
+        source_helper = Path(__file__).resolve().parents[3] / "repository-care" / "xy-repo-map" / "repo_map_lib" / "git_repository.py"
+        shutil.copy2(source_helper, helper / "git_repository.py")
+        return checker
+
+    @staticmethod
+    def run_copied_checker(checker: Path, repository: Path) -> subprocess.CompletedProcess[str]:
+        return run_checker_command(
+            [sys.executable, str(checker), "--repo", str(repository)],
+            GIT_ENV,
+        )
 
 
 class CommandLineTests(CommandLineSupport):
@@ -384,9 +402,39 @@ class CommandLineTests(CommandLineSupport):
 
 
 class SelfCheckTest(CommandLineSupport):
-    def test_xy_skills_repository_passes_its_own_check(self) -> None:
+    def test_prints_xy_skills_checkout_and_full_head(self) -> None:
         repository = Path(__file__).resolve().parents[3]
 
         result = self.run_checker(repository)
+        head = subprocess.run(
+            ["git", "-C", str(repository), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=GIT_ENV,
+        ).stdout.strip()
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, f"xy-skills 检出：{repository}@{head}\n")
+
+    def test_rejects_checker_copied_into_another_git_repository(self) -> None:
+        repository = self.create_repository()
+        checker = self.copy_checker_to(repository)
+
+        result = self.run_copied_checker(checker, repository)
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("检查器不在 xy-skills 检出根里：", result.stderr)
+
+    def test_rejects_checker_copied_into_non_git_directory(self) -> None:
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        repository = Path(temporary_directory.name)
+        checker = self.copy_checker_to(repository)
+
+        result = self.run_copied_checker(checker, repository)
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("检查器不在 xy-skills 检出根里：", result.stderr)

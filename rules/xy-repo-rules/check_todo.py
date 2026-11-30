@@ -3,6 +3,7 @@
 工作树读取已跟踪文件和未被忽略的新文件，因为 TODO 应反映当前给人看的内容。
 检查器只挡状态标记，不推断正文叙述是否已经做完；没有标记的完成事项仍需靠规范和审查发现。
 业务状态恰好收住分句时也可能被挡，可改写成“关着”“关掉后”。缩进行一律当正文查；代码示例写在围栏里。
+各仓闸只传 xy-skills 路径，因此身份与版本由检查器在一处核验；五个闸不各自重复 git 检查，也不引入护栏计数。
 """
 
 import argparse
@@ -560,6 +561,44 @@ def display_text(value: str) -> str:
     )
 
 
+def checker_checkout_revision() -> str:
+    root_result = run_git(
+        REPOSITORY_ROOT,
+        "rev-parse",
+        "--show-toplevel",
+        check=False,
+    )
+    if root_result.returncode != 0:
+        detail = root_result.stderr.strip() or "无法读取检查器所在仓根"
+        raise ValueError(detail)
+    actual_root = Path(root_result.stdout.strip()).resolve()
+    if actual_root != REPOSITORY_ROOT:
+        raise ValueError(f"检查器上两级目录不是 git 检出根，git 仓根为：{actual_root}")
+
+    common_result = run_git(
+        REPOSITORY_ROOT,
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-common-dir",
+        check=False,
+    )
+    if common_result.returncode != 0:
+        detail = common_result.stderr.strip() or "无法读取 git common-dir"
+        raise ValueError(detail)
+    common_directory = Path(common_result.stdout.strip()).resolve()
+    if common_directory.parent.name != "xy-skills":
+        raise ValueError(
+            "git common-dir 的父目录名不是 xy-skills："
+            f"{common_directory.parent.name}"
+        )
+
+    head_result = run_git(REPOSITORY_ROOT, "rev-parse", "HEAD", check=False)
+    if head_result.returncode != 0:
+        detail = head_result.stderr.strip() or "无法读取检查器检出版本"
+        raise ValueError(detail)
+    return head_result.stdout.strip()
+
+
 class ChineseArgumentParser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         print(
@@ -578,6 +617,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--repo", required=True, help="仓根绝对路径")
     arguments = parser.parse_args(argv)
+    try:
+        revision = checker_checkout_revision()
+    except (OSError, ValueError) as error:
+        print(f"检查器不在 xy-skills 检出根里：{error}", file=sys.stderr)
+        return 2
+    print(f"xy-skills 检出：{REPOSITORY_ROOT}@{revision}")
+
     try:
         repository = require_repository_root(arguments.repo)
         violations = check_todo_files(repository)
