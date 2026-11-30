@@ -3,8 +3,8 @@
 工作树读取已跟踪文件和未被忽略的新文件，因为 TODO 应反映当前给人看的内容。
 检查器只挡状态标记，不推断正文叙述是否已经做完；没有标记的完成事项仍需靠规范和审查发现。
 业务状态恰好收住分句时也可能被挡，可改写成“关着”“关掉后”。缩进行一律当正文查；代码示例写在围栏里。
-各仓闸只传 xy-skills 路径，因此身份与版本由检查器在一处核验；五个闸不各自重复 git 检查，也不引入护栏计数。
-版本行里的 HEAD 只标识提交，不包含未提交的检查器改动。
+围栏只跟踪引用层级和列表项内容缩进，因为 TODO 只需跳过代码示例、不能屏蔽正文；不实现完整 CommonMark。
+各仓闸只传 xy-skills 路径，因此检出身份由检查器在一处核验；五个闸不各自重复 git 检查，也不引入护栏计数。
 """
 
 import argparse
@@ -74,7 +74,6 @@ CHECKER_IDENTITY_GIT_ARGUMENTS = (
     "--show-toplevel",
     "--path-format=absolute",
     "--git-common-dir",
-    "HEAD",
 )
 
 
@@ -99,6 +98,21 @@ class TodoViolation:
     rule: str
     original: str
     staged: bool = False
+
+
+@dataclass(frozen=True)
+class ListItemContainer:
+    content_indent: int
+    identity: int
+
+
+@dataclass(frozen=True)
+class FencedContainer:
+    marker: str
+    length: int
+    quote_depth: int
+    list_item_ids: tuple[int, ...]
+    list_indent: int
 
 
 RULE_CHECKBOX = Rule(
@@ -180,34 +194,104 @@ def _line_ranges(text: str):
         yield start, len(text), len(text)
 
 
-def _strip_blockquote_prefix(line: str) -> str:
+def _split_blockquote_prefix(line: str) -> tuple[int, str]:
+    quote_depth = 0
     while True:
-        prefix = re.match(r"^ {0,3}>[ \t]*", line)
+        prefix = re.match(r"^ {0,3}> ?", line)
         if prefix is None:
-            return line
+            return quote_depth, line
+        quote_depth += 1
         line = line[prefix.end() :]
 
 
+def _line_after_list_containers(
+    line: str,
+    containers: list[ListItemContainer],
+    next_identity: int,
+) -> tuple[str, int]:
+    marker = re.match(r"^( *)([-+*]|\d{1,9}[.)])( {1,4})", line)
+    if marker is not None:
+        marker_column = marker.start(2)
+        while containers and marker_column < containers[-1].content_indent:
+            containers.pop()
+        content_indent = marker_column + len(marker.group(2)) + len(marker.group(3))
+        containers.append(ListItemContainer(content_indent, next_identity))
+        return line[marker.end() :], next_identity + 1
+
+    if line.strip():
+        indentation = len(line) - len(line.lstrip(" "))
+        while containers and indentation < containers[-1].content_indent:
+            containers.pop()
+    if containers:
+        return line[containers[-1].content_indent :], next_identity
+    return line, next_identity
+
+
+def _fence_container_ended(
+    quote_depth: int,
+    line: str,
+    list_containers: list[ListItemContainer],
+    container: FencedContainer,
+) -> bool:
+    if quote_depth < container.quote_depth:
+        return True
+    if tuple(item.identity for item in list_containers) != container.list_item_ids:
+        return True
+    if quote_depth == container.quote_depth and container.list_indent and line.strip():
+        indentation = len(line) - len(line.lstrip(" "))
+        return indentation < container.list_indent
+    return False
+
+
+def _fence_closes(line: str, container: FencedContainer) -> bool:
+    return re.fullmatch(
+        rf" {{0,3}}{re.escape(container.marker)}{{{container.length},}}[ \t]*",
+        line,
+    ) is not None
+
+
 def _mask_fenced_code(text: str, characters: list[str], masked: list[bool]) -> None:
-    marker = ""
-    length = 0
+    list_containers: list[ListItemContainer] = []
+    active_fence: FencedContainer | None = None
+    current_quote_depth: int | None = None
+    next_identity = 0
     for start, end, content_end in _line_ranges(text):
-        line = _strip_blockquote_prefix(text[start:content_end])
-        if not marker:
-            opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-            if opening:
-                marker = opening.group(1)[0]
-                length = len(opening.group(1))
+        quote_depth, line = _split_blockquote_prefix(text[start:content_end])
+        if active_fence is not None:
+            if _fence_container_ended(
+                quote_depth,
+                line,
+                list_containers,
+                active_fence,
+            ):
+                active_fence = None
+            else:
                 _blank_range(text, characters, masked, start, end)
-            continue
-        _blank_range(text, characters, masked, start, end)
-        closing = re.fullmatch(
-            rf" {{0,3}}{re.escape(marker)}{{{length},}}[ \t]*",
+                if quote_depth == active_fence.quote_depth:
+                    content = line[active_fence.list_indent :]
+                    if _fence_closes(content, active_fence):
+                        active_fence = None
+                continue
+
+        if quote_depth != current_quote_depth:
+            list_containers.clear()
+            current_quote_depth = quote_depth
+        content, next_identity = _line_after_list_containers(
             line,
+            list_containers,
+            next_identity,
         )
-        if closing:
-            marker = ""
-            length = 0
+        opening = re.match(r"^ {0,3}(`{3,}|~{3,})", content)
+        if opening is None:
+            continue
+        active_fence = FencedContainer(
+            opening.group(1)[0],
+            len(opening.group(1)),
+            quote_depth,
+            tuple(container.identity for container in list_containers),
+            list_containers[-1].content_indent if list_containers else 0,
+        )
+        _blank_range(text, characters, masked, start, end)
 
 
 def _mask_inline_code(
@@ -479,7 +563,8 @@ def parse_index_blob_batch(output: bytes) -> dict[str, bytes]:
         fields = output[position:header_end].split()
         position = header_end + 1
         if len(fields) == 2 and fields[1] == b"missing":
-            raise ValueError("git cat-file --batch 找不到暂存对象")
+            object_id = fields[0].decode("ascii", errors="replace")
+            raise ValueError(f"暂存区环境错误：找不到 blob 对象：{object_id}")
         if len(fields) != 3:
             raise ValueError("无法解析 git cat-file --batch 的对象头")
         try:
@@ -546,7 +631,9 @@ def scan_index_todo_files(
                 continue
             content = index_blobs.get(object_id)
             if content is None:
-                continue
+                raise ValueError(
+                    f"暂存区环境错误：缺少 blob 内容：{object_id}"
+                )
             for violation in scan_todo_bytes(path, content, staged=True):
                 key = (
                     violation.path,
@@ -607,7 +694,7 @@ def display_text(value: str) -> str:
     )
 
 
-def checker_checkout_revision() -> str:
+def verify_checker_checkout() -> None:
     identity_result = run_git(
         REPOSITORY_ROOT,
         *CHECKER_IDENTITY_GIT_ARGUMENTS,
@@ -620,17 +707,15 @@ def checker_checkout_revision() -> str:
     root_prefix = f"{REPOSITORY_ROOT}\n"
     if not output.startswith(root_prefix):
         raise ValueError("检查器上两级目录不是 git 检出根")
-    revision_match = re.search(r"\n((?:[0-9a-f]{40}|[0-9a-f]{64}))\n?$", output)
-    if revision_match is None:
-        raise ValueError("无法解析检查器检出根、git common-dir 与 HEAD")
-    common_path = output[len(root_prefix) : revision_match.start()]
+    common_path = output[len(root_prefix) :].removesuffix("\n")
+    if not common_path:
+        raise ValueError("无法读取检查器 git common-dir")
     common_directory = Path(common_path).resolve()
     if common_directory.parent.name != "xy-skills":
         raise ValueError(
             "git common-dir 的父目录名不是 xy-skills："
             f"{common_directory.parent.name}"
         )
-    return revision_match.group(1)
 
 
 class ChineseArgumentParser(argparse.ArgumentParser):
@@ -652,11 +737,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="仓根绝对路径")
     arguments = parser.parse_args(argv)
     try:
-        revision = checker_checkout_revision()
+        verify_checker_checkout()
     except (OSError, ValueError) as error:
         print(f"检查器不在 xy-skills 检出根里：{error}", file=sys.stderr)
         return 2
-    print(f"xy-skills 检出：{display_text(str(REPOSITORY_ROOT))}@{revision}")
 
     try:
         repository = require_repository_root(arguments.repo)

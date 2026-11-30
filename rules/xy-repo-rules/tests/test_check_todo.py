@@ -4,6 +4,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,9 +14,10 @@ CHECKER = Path(__file__).resolve().parents[1] / "check_todo.py"
 GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 from checker_test_support import run_checker_command  # noqa: E402
 sys.path.insert(0, str(CHECKER.parent))
+import check_todo  # noqa: E402
 from check_todo import (  # noqa: E402
     CHECKER_IDENTITY_GIT_ARGUMENTS,
-    checker_checkout_revision,
+    main,
     read_index_blobs,
     scan_todo_text,
 )
@@ -144,6 +147,47 @@ class SkippedRegionTests(unittest.TestCase):
     def test_html_comment_is_still_scanned(self) -> None:
         self.assertTrue(scan_todo_text("<!-- R47 已完成。 -->"))
 
+    def test_fence_inside_nested_list_item_is_skipped(self) -> None:
+        text = (
+            "- 外层条目\n"
+            "  - 内层条目\n"
+            "    ````text\n"
+            "    R47 已完成。\n"
+            "     `````\n"
+            "  - 下一个内层条目\n"
+        )
+
+        self.assertFalse(scan_todo_text(text))
+
+    def test_list_item_end_ends_fence_before_following_body(self) -> None:
+        text = "- 条目\n  ```\n  R47 已完成。\n正文 R48 已完成。\n"
+
+        self.assertEqual(
+            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
+            [(4, "正文 R48 已完成。")],
+        )
+
+    def test_blockquote_end_ends_fence_before_following_body(self) -> None:
+        text = "> ```\n> R47 已完成。\n正文 R48 已完成。\n"
+
+        self.assertEqual(
+            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
+            [(3, "正文 R48 已完成。")],
+        )
+
+    def test_quote_marker_inside_top_level_fence_does_not_close_it(self) -> None:
+        text = "```\n> ```\nR47 已完成。\n```\n正文 R48 已完成。\n"
+
+        self.assertEqual(
+            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
+            [(5, "正文 R48 已完成。")],
+        )
+
+    def test_fence_inside_multiple_blockquotes_is_skipped(self) -> None:
+        text = "> > ````text\n> > R47 已完成。\n> > `````\n"
+
+        self.assertFalse(scan_todo_text(text))
+
 
 class CommandLineSupport(unittest.TestCase):
     def initialize_repository(self, repository: Path) -> None:
@@ -212,17 +256,6 @@ class CommandLineSupport(unittest.TestCase):
             [sys.executable, str(checker), "--repo", str(repository)],
             GIT_ENV,
         )
-
-    @staticmethod
-    def read_head(repository: Path) -> str:
-        return subprocess.run(
-            ["git", "-C", str(repository), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-            env=GIT_ENV,
-        ).stdout.strip()
-
 
 class CommandLineTests(CommandLineSupport):
     def test_clean_repository_returns_zero(self) -> None:
@@ -463,36 +496,40 @@ class CommandLineTests(CommandLineSupport):
 
 
 class SelfCheckTest(CommandLineSupport):
-    def test_prints_xy_skills_checkout_and_full_head(self) -> None:
+    def test_clean_xy_skills_repository_does_not_print_a_version(self) -> None:
         repository = Path(__file__).resolve().parents[3]
 
         result = self.run_checker(repository)
-        head = self.read_head(repository)
 
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout, f"xy-skills 检出：{repository}@{head}\n")
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
-    def test_checker_identity_uses_one_git_query(self) -> None:
+    def test_checker_identity_uses_one_git_query_without_head(self) -> None:
         repository = Path(__file__).resolve().parents[3]
         common_directory = repository.parents[1] / ".git"
-        head = "a" * 40
         result = subprocess.CompletedProcess(
             args=[],
             returncode=0,
-            stdout=f"{repository}\n{common_directory}\n{head}\n",
+            stdout=f"{repository}\n{common_directory}\n",
             stderr="",
         )
 
         with patch("check_todo.run_git", return_value=result) as run_git:
-            self.assertEqual(checker_checkout_revision(), head)
+            check_todo.verify_checker_checkout()
 
-        run_git.assert_called_once_with(
-            repository,
-            *CHECKER_IDENTITY_GIT_ARGUMENTS,
-            check=False,
+        self.assertEqual(
+            (
+                CHECKER_IDENTITY_GIT_ARGUMENTS,
+                run_git.call_args.args[1:],
+                run_git.call_args.kwargs,
+            ),
+            (
+                ("rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir"),
+                CHECKER_IDENTITY_GIT_ARGUMENTS,
+                {"check": False},
+            ),
         )
 
-    def test_escapes_newline_in_xy_skills_checkout_path(self) -> None:
+    def test_xy_skills_checkout_path_with_newline_stays_silent(self) -> None:
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         repository = Path(temporary_directory.name) / "line\nbreak" / "xy-skills"
@@ -501,14 +538,8 @@ class SelfCheckTest(CommandLineSupport):
         checker = self.copy_checker_to(repository)
 
         result = self.run_copied_checker(checker, repository)
-        head = self.read_head(repository)
 
-        expected_root = str(repository).replace("\n", r"\n")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(
-            result.stdout,
-            f"xy-skills 检出：{expected_root}@{head}\n",
-        )
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
     def test_checker_without_shared_helper_exits_cleanly(self) -> None:
         repository = self.create_repository()
@@ -569,3 +600,24 @@ class IndexBlobTests(unittest.TestCase):
             blobs = read_index_blobs(repository, {blob_id, commit_id})
 
         self.assertEqual(blobs, {blob_id: blob})
+
+    def test_missing_staged_blob_is_an_environment_error_with_exit_two(self) -> None:
+        repository = Path("/tmp/测试仓")
+        error_output = StringIO()
+        entries = {"TODO.md": [("100644", "a" * 40)]}
+
+        with (
+            patch("check_todo.verify_checker_checkout"),
+            patch("check_todo.require_repository_root", return_value=repository),
+            patch("check_todo.read_index_entries", return_value=entries),
+            patch("check_todo.read_index_blobs", return_value={}),
+            patch("check_todo.scan_worktree_todo_files", return_value=[]),
+            redirect_stderr(error_output),
+            redirect_stdout(StringIO()),
+        ):
+            exit_code = main(["--repo", str(repository)])
+
+        self.assertEqual(
+            (exit_code, error_output.getvalue()),
+            (2, "检查失败：暂存区环境错误：缺少 blob 内容：" + "a" * 40 + "\n"),
+        )
