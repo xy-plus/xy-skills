@@ -95,36 +95,21 @@ class StatusMarkTests(unittest.TestCase):
 
 
 class SkippedRegionTests(unittest.TestCase):
-    def test_fenced_code_and_fence_lines_are_skipped(self) -> None:
-        for fence in ("```", "~~~"):
-            with self.subTest(fence=fence):
-                text = f"{fence}\nR47 已完成。\n{fence}\n"
-                self.assertFalse(scan_todo_text(text), fence)
-
-    def test_inline_code_is_skipped(self) -> None:
-        self.assertFalse(scan_todo_text("示例 `R47 已完成。` 不作状态标记"))
-
-    def test_link_target_with_angle_brackets_is_skipped(self) -> None:
-        text = "参见 [试验记录](<runs/已修复并验收（2026-09-23）.md>)"
-
-        self.assertFalse(scan_todo_text(text))
-
-    def test_plain_link_target_is_skipped(self) -> None:
-        self.assertFalse(scan_todo_text("参见 [试验记录](runs/已收尾.md)"))
-
-    def test_link_labels_are_not_status_tags(self) -> None:
-        text = "[x](链接) [完成](链接)"
-
-        self.assertFalse(scan_todo_text(text))
-
-    def test_reference_definition_target_is_skipped(self) -> None:
-        self.assertFalse(scan_todo_text("[试验记录]: <runs/已收尾.md>"))
-
-    def test_autolink_is_skipped(self) -> None:
-        self.assertFalse(scan_todo_text("<https://example.test/已完成>"))
-
-    def test_bare_url_is_skipped(self) -> None:
-        self.assertFalse(scan_todo_text("记录见 https://example.test/已修复"))
+    def test_markdown_skipped_regions_do_not_report_status_words(self) -> None:
+        examples = (
+            ("反引号围栏及其围栏行", "```\nR47 已完成。\n```\n"),
+            ("波浪号围栏及其围栏行", "~~~\nR47 已完成。\n~~~\n"),
+            ("行内代码", "示例 `R47 已完成。` 不作状态标记"),
+            ("尖括号链接目标和中文括号文件名", "参见 [试验记录](<runs/已修复并验收（2026-09-23）.md>)"),
+            ("普通链接目标", "参见 [试验记录](runs/已收尾.md)"),
+            ("链接文字不是状态标签", "[x](链接) [完成](链接)"),
+            ("引用式链接定义目标", "[试验记录]: <runs/已收尾.md>"),
+            ("自动链接", "<https://example.test/已完成>"),
+            ("裸 URL", "记录见 https://example.test/已修复"),
+        )
+        for description, text in examples:
+            with self.subTest(description=description):
+                self.assertFalse(scan_todo_text(text), description)
 
     def test_html_comment_is_still_scanned(self) -> None:
         self.assertTrue(scan_todo_text("<!-- R47 已完成。 -->"))
@@ -135,40 +120,12 @@ class CommandLineSupport(unittest.TestCase):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         repository = Path(temporary_directory.name)
-        subprocess.run(
-            ["git", "-C", str(repository), "init", "--quiet"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(repository), "config", "--local", "user.name", "TODO Tests"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(repository),
-                "config",
-                "--local",
-                "user.email",
-                "todo-tests@example.invalid",
-            ],
-            check=True,
-            capture_output=True,
-        )
+        self.git(repository, "init", "--quiet")
+        self.git(repository, "config", "--local", "user.name", "TODO Tests")
+        self.git(repository, "config", "--local", "user.email", "todo-tests@example.invalid")
         (repository / "seed.txt").write_text("种子文件\n", encoding="utf-8")
-        subprocess.run(
-            ["git", "-C", str(repository), "add", "--all"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(repository), "commit", "--quiet", "-m", "初始状态"],
-            check=True,
-            capture_output=True,
-        )
+        self.git(repository, "add", "--all")
+        self.git(repository, "commit", "--quiet", "-m", "初始状态")
         return repository
 
     def run_checker(self, repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:

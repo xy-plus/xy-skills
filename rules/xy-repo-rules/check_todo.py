@@ -141,135 +141,140 @@ def strip_markdown_skips(text: str) -> str:
                 characters[position] = " "
                 masked[position] = True
 
-    fence_marker = ""
-    fence_length = 0
-    line_start = 0
-    while line_start < len(text):
-        newline = text.find("\n", line_start)
-        line_end = len(text) if newline < 0 else newline
-        content_end = line_end - 1 if line_end > line_start and text[line_end - 1] == "\r" else line_end
-        line = text[line_start:content_end]
-        if fence_marker:
+    def line_ranges():
+        start = 0
+        while start < len(text):
+            newline = text.find("\n", start)
+            end = len(text) if newline < 0 else newline
+            content_end = end - 1 if end > start and text[end - 1] == "\r" else end
+            yield start, end, content_end
+            if newline < 0:
+                return
+            start = newline + 1
+
+    def mask_fenced_code() -> None:
+        marker = ""
+        length = 0
+        for start, end, content_end in line_ranges():
+            line = text[start:content_end]
+            if not marker:
+                opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+                if opening:
+                    marker = opening.group(1)[0]
+                    length = len(opening.group(1))
+                    blank(start, end)
+                continue
             closing = re.match(r"^ {0,3}([`~]+)[ \t]*$", line)
-            blank(line_start, line_end)
-            if (
-                closing
-                and closing.group(1)[0] == fence_marker
-                and len(closing.group(1)) >= fence_length
-            ):
-                fence_marker = ""
-                fence_length = 0
-        else:
-            opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-            if opening:
-                fence_marker = opening.group(1)[0]
-                fence_length = len(opening.group(1))
-                blank(line_start, line_end)
-        if newline < 0:
-            break
-        line_start = newline + 1
+            blank(start, end)
+            if closing and closing.group(1)[0] == marker and len(closing.group(1)) >= length:
+                marker = ""
+                length = 0
 
-    position = 0
-    while position < len(text):
-        if masked[position] or text[position] != "`":
-            position += 1
-            continue
-        run_end = position + 1
-        while run_end < len(text) and text[run_end] == "`" and not masked[run_end]:
-            run_end += 1
-        run_length = run_end - position
-        search = run_end
-        closing_end = -1
-        while search < len(text):
-            if masked[search] or text[search] != "`":
-                search += 1
+    def mask_inline_code() -> None:
+        position = 0
+        while position < len(text):
+            if masked[position] or text[position] != "`":
+                position += 1
                 continue
-            candidate_end = search + 1
-            while (
-                candidate_end < len(text)
-                and text[candidate_end] == "`"
-                and not masked[candidate_end]
-            ):
-                candidate_end += 1
-            if candidate_end - search == run_length:
-                closing_end = candidate_end
-                break
-            search = candidate_end
-        if closing_end >= 0:
-            blank(position, closing_end)
-            position = closing_end
-        else:
-            position = run_end
-
-    position = 0
-    while position + 1 < len(text):
-        if masked[position] or text[position] != "]" or masked[position + 1] or text[position + 1] != "(":
-            position += 1
-            continue
-        search = position + 2
-        depth = 1
-        in_angle_target = False
-        while search < len(text) and text[search] != "\n":
-            if masked[search]:
-                search += 1
-                continue
-            character = text[search]
-            if character == "\\":
-                search += 2
-                continue
-            if character == "<":
-                in_angle_target = True
-            elif character == ">":
-                in_angle_target = False
-            elif not in_angle_target and character == "(":
-                depth += 1
-            elif not in_angle_target and character == ")":
-                depth -= 1
-                if depth == 0:
-                    blank(position + 2, search)
-                    position = search + 1
+            run_end = position + 1
+            while run_end < len(text) and text[run_end] == "`" and not masked[run_end]:
+                run_end += 1
+            run_length = run_end - position
+            search = run_end
+            closing_end = -1
+            while search < len(text) and not masked[search]:
+                if text[search] != "`":
+                    search += 1
+                    continue
+                candidate_end = search + 1
+                while candidate_end < len(text) and text[candidate_end] == "`":
+                    candidate_end += 1
+                if candidate_end - search == run_length:
+                    closing_end = candidate_end
                     break
-            search += 1
-        else:
-            position += 1
-            continue
-        if depth > 0:
-            position += 1
+                search = candidate_end
+            if closing_end >= 0:
+                blank(position, closing_end)
+                position = closing_end
+            else:
+                position = run_end
 
-    line_start = 0
-    while line_start < len(text):
-        newline = text.find("\n", line_start)
-        line_end = len(text) if newline < 0 else newline
-        content_end = line_end - 1 if line_end > line_start and text[line_end - 1] == "\r" else line_end
-        line = text[line_start:content_end]
-        definition = re.match(r"^ {0,3}\[[^\]\n]+\]:", line)
-        if definition and not any(masked[line_start : line_start + definition.end()]):
-            blank(line_start + definition.end(), line_end)
-        if newline < 0:
-            break
-        line_start = newline + 1
+    def mask_link_targets() -> None:
+        position = 0
+        while position + 1 < len(text):
+            is_target = (
+                not masked[position]
+                and text[position] == "]"
+                and not masked[position + 1]
+                and text[position + 1] == "("
+            )
+            if not is_target:
+                position += 1
+                continue
+            search = position + 2
+            depth = 1
+            in_angle_target = False
+            found = False
+            while search < len(text) and text[search] != "\n":
+                if masked[search]:
+                    search += 1
+                    continue
+                character = text[search]
+                if character == "\\":
+                    search += 2
+                    continue
+                if character == "<":
+                    in_angle_target = True
+                elif character == ">":
+                    in_angle_target = False
+                elif not in_angle_target and character in "()":
+                    depth += 1 if character == "(" else -1
+                    if depth == 0:
+                        blank(position + 2, search)
+                        position = search + 1
+                        found = True
+                        break
+                search += 1
+            if not found:
+                position += 1
 
-    position = 0
-    while position < len(text):
-        if masked[position] or text[position] != "<":
-            position += 1
-            continue
-        close = text.find(">", position + 1)
-        if close < 0 or "\n" in text[position:close]:
-            position += 1
-            continue
-        address = text[position + 1 : close]
-        if re.fullmatch(r"[A-Za-z][A-Za-z0-9+.-]*:[^ \t<>]+", address) or re.fullmatch(
-            r"[^ \t<>@]+@[^ \t<>@]+", address
-        ):
-            blank(position, close + 1)
-            position = close + 1
-        else:
-            position += 1
+    def mask_reference_targets() -> None:
+        for start, end, content_end in line_ranges():
+            definition = re.match(r"^ {0,3}\[[^\]\n]+\]:", text[start:content_end])
+            if definition and not any(masked[start : start + definition.end()]):
+                blank(start + definition.end(), end)
 
-    for url in re.finditer(r"(?i)(?:https?://|ftp://|www\.)[^\s<>()]+", text):
-        if not any(masked[url.start() : url.end()]):
-            blank(url.start(), url.end())
+    def mask_autolinks() -> None:
+        position = 0
+        while position < len(text):
+            if masked[position] or text[position] != "<":
+                position += 1
+                continue
+            close = text.find(">", position + 1)
+            if close < 0 or "\n" in text[position:close]:
+                position += 1
+                continue
+            address = text[position + 1 : close]
+            is_uri = re.fullmatch(r"[A-Za-z][A-Za-z0-9+.-]*:[^ \t<>]+", address)
+            is_email = re.fullmatch(r"[^ \t<>@]+@[^ \t<>@]+", address)
+            if is_uri or is_email:
+                blank(position, close + 1)
+                position = close + 1
+            else:
+                position += 1
+
+    def mask_bare_urls() -> None:
+        urls = re.finditer(r"(?i)(?:https?://|ftp://|www\.)[^\s<>()]+", text)
+        for url in urls:
+            if not any(masked[url.start() : url.end()]):
+                blank(url.start(), url.end())
+
+    mask_fenced_code()
+    mask_inline_code()
+    mask_link_targets()
+    mask_reference_targets()
+    mask_autolinks()
+    mask_bare_urls()
 
     return "".join(characters)
 
