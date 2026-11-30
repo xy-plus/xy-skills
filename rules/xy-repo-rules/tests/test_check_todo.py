@@ -128,9 +128,10 @@ class CommandLineSupport(unittest.TestCase):
         self.git(repository, "commit", "--quiet", "-m", "初始状态")
         return repository
 
-    def run_checker(self, repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    def run_checker(self, repository: Path) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, str(CHECKER), "--repo", str(repository)]
         return subprocess.run(
-            [sys.executable, str(CHECKER), *arguments, "--repo", str(repository)],
+            command,
             capture_output=True,
             text=True,
             check=False,
