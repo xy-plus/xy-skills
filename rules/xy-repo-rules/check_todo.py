@@ -69,6 +69,13 @@ CLAUSE_PUNCTUATION_PATTERN = r"(?:[，,。；;：:！!？?]|\.)"
 SENTENCE_END_PATTERN = r"(?:[。；;！!？?]|\.)"
 LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 NON_REGULAR_INDEX_MODES = {"120000", "160000"}
+CHECKER_IDENTITY_GIT_ARGUMENTS = (
+    "rev-parse",
+    "--show-toplevel",
+    "--path-format=absolute",
+    "--git-common-dir",
+    "HEAD",
+)
 
 
 @dataclass(frozen=True)
@@ -459,9 +466,11 @@ def read_index_blobs(
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", errors="replace").strip()
         raise ValueError(detail or f"git cat-file 失败，退出码 {result.returncode}")
+    return parse_index_blob_batch(result.stdout)
 
+
+def parse_index_blob_batch(output: bytes) -> dict[str, bytes]:
     blobs: dict[str, bytes] = {}
-    output = result.stdout
     position = 0
     while position < len(output):
         header_end = output.find(b"\n", position)
@@ -507,15 +516,7 @@ def scan_todo_bytes(path: str, content: bytes, staged: bool = False) -> list[Tod
     ]
 
 
-def check_todo_files(repository: Path) -> list[TodoViolation]:
-    index_entries = read_index_entries(repository)
-    index_object_ids = {
-        object_id
-        for entries in index_entries.values()
-        for mode, object_id in entries
-        if mode not in NON_REGULAR_INDEX_MODES
-    }
-    index_blobs = read_index_blobs(repository, index_object_ids)
+def scan_worktree_todo_files(repository: Path) -> list[TodoViolation]:
     worktree_violations: list[TodoViolation] = []
     for path in list_worktree_todo_paths(repository):
         target = repository / path
@@ -530,11 +531,14 @@ def check_todo_files(repository: Path) -> list[TodoViolation]:
         except OSError as error:
             raise ValueError(f"无法读取 TODO.md：{path}：{error}") from error
         worktree_violations.extend(scan_todo_bytes(path, content))
+    return worktree_violations
 
-    worktree_keys = {
-        (violation.path, violation.line_number, violation.rule, violation.original)
-        for violation in worktree_violations
-    }
+
+def scan_index_todo_files(
+    index_entries: dict[str, list[tuple[str, str]]],
+    index_blobs: dict[str, bytes],
+    worktree_keys: set[tuple[str, int, str, str]],
+) -> list[TodoViolation]:
     staged_violations: list[TodoViolation] = []
     for path, entries in index_entries.items():
         for mode, object_id in entries:
@@ -552,7 +556,24 @@ def check_todo_files(repository: Path) -> list[TodoViolation]:
                 )
                 if key not in worktree_keys:
                     staged_violations.append(violation)
+    return staged_violations
 
+
+def check_todo_files(repository: Path) -> list[TodoViolation]:
+    index_entries = read_index_entries(repository)
+    index_object_ids = {
+        object_id
+        for entries in index_entries.values()
+        for mode, object_id in entries
+        if mode not in NON_REGULAR_INDEX_MODES
+    }
+    index_blobs = read_index_blobs(repository, index_object_ids)
+    worktree_violations = scan_worktree_todo_files(repository)
+    worktree_keys = {
+        (violation.path, violation.line_number, violation.rule, violation.original)
+        for violation in worktree_violations
+    }
+    staged_violations = scan_index_todo_files(index_entries, index_blobs, worktree_keys)
     violations = worktree_violations + staged_violations
     unique_violations = {
         (
@@ -589,11 +610,7 @@ def display_text(value: str) -> str:
 def checker_checkout_revision() -> str:
     identity_result = run_git(
         REPOSITORY_ROOT,
-        "rev-parse",
-        "--show-toplevel",
-        "--path-format=absolute",
-        "--git-common-dir",
-        "HEAD",
+        *CHECKER_IDENTITY_GIT_ARGUMENTS,
         check=False,
     )
     if identity_result.returncode != 0:

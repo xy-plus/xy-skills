@@ -13,6 +13,7 @@ GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM":
 from checker_test_support import run_checker_command  # noqa: E402
 sys.path.insert(0, str(CHECKER.parent))
 from check_todo import (  # noqa: E402
+    CHECKER_IDENTITY_GIT_ARGUMENTS,
     checker_checkout_revision,
     read_index_blobs,
     scan_todo_text,
@@ -145,16 +146,19 @@ class SkippedRegionTests(unittest.TestCase):
 
 
 class CommandLineSupport(unittest.TestCase):
-    def create_repository(self) -> Path:
-        temporary_directory = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary_directory.cleanup)
-        repository = Path(temporary_directory.name)
+    def initialize_repository(self, repository: Path) -> None:
         self.git(repository, "init", "--quiet")
         self.git(repository, "config", "--local", "user.name", "TODO Tests")
         self.git(repository, "config", "--local", "user.email", "todo-tests@example.invalid")
         (repository / "seed.txt").write_text("种子文件\n", encoding="utf-8")
         self.git(repository, "add", "--all")
         self.git(repository, "commit", "--quiet", "-m", "初始状态")
+
+    def create_repository(self) -> Path:
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        repository = Path(temporary_directory.name)
+        self.initialize_repository(repository)
         return repository
 
     def run_checker(self, repository: Path | None) -> subprocess.CompletedProcess[str]:
@@ -208,6 +212,16 @@ class CommandLineSupport(unittest.TestCase):
             [sys.executable, str(checker), "--repo", str(repository)],
             GIT_ENV,
         )
+
+    @staticmethod
+    def read_head(repository: Path) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repository), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            env=GIT_ENV,
+        ).stdout.strip()
 
 
 class CommandLineTests(CommandLineSupport):
@@ -453,13 +467,7 @@ class SelfCheckTest(CommandLineSupport):
         repository = Path(__file__).resolve().parents[3]
 
         result = self.run_checker(repository)
-        head = subprocess.run(
-            ["git", "-C", str(repository), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-            env=GIT_ENV,
-        ).stdout.strip()
+        head = self.read_head(repository)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout, f"xy-skills 检出：{repository}@{head}\n")
@@ -480,11 +488,7 @@ class SelfCheckTest(CommandLineSupport):
 
         run_git.assert_called_once_with(
             repository,
-            "rev-parse",
-            "--show-toplevel",
-            "--path-format=absolute",
-            "--git-common-dir",
-            "HEAD",
+            *CHECKER_IDENTITY_GIT_ARGUMENTS,
             check=False,
         )
 
@@ -493,22 +497,11 @@ class SelfCheckTest(CommandLineSupport):
         self.addCleanup(temporary_directory.cleanup)
         repository = Path(temporary_directory.name) / "line\nbreak" / "xy-skills"
         repository.mkdir(parents=True)
-        self.git(repository, "init", "--quiet")
-        self.git(repository, "config", "--local", "user.name", "TODO Tests")
-        self.git(repository, "config", "--local", "user.email", "todo-tests@example.invalid")
-        (repository / "seed.txt").write_text("种子文件\n", encoding="utf-8")
-        self.git(repository, "add", "--all")
-        self.git(repository, "commit", "--quiet", "-m", "初始状态")
+        self.initialize_repository(repository)
         checker = self.copy_checker_to(repository)
 
         result = self.run_copied_checker(checker, repository)
-        head = subprocess.run(
-            ["git", "-C", str(repository), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-            env=GIT_ENV,
-        ).stdout.strip()
+        head = self.read_head(repository)
 
         expected_root = str(repository).replace("\n", r"\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
