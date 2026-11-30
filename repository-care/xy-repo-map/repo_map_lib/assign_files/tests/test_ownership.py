@@ -10,6 +10,22 @@ sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 from map_fixture import build_map, feature, make_repo, root_feature as make_root_feature
 
 
+def confirmed_feature(*args, **kwargs):
+    return feature(*args, status="确认", items=[], **kwargs)
+
+
+def confirmed_root(children):
+    return make_root_feature(
+        "root",
+        "",
+        subrepositories=[],
+        external_dependencies=[],
+        children=children,
+        status="确认",
+        items=[],
+    )
+
+
 class OwnershipTest(unittest.TestCase):
     def _repository_with_importing_test(self, consumer_source):
         return make_repo(
@@ -19,37 +35,17 @@ class OwnershipTest(unittest.TestCase):
                 "pkg/consumer/main.py": consumer_source,
                 "pkg/consumer/tests/test_owned.py": "import pkg.owned.main\n",
             },
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature(
+            confirmed_root(
+                [
+                    confirmed_feature(
                         "package",
                         "pkg",
                         children=[
-                            feature(
-                                "owned",
-                                "pkg/owned",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                            feature(
-                                "consumer",
-                                "pkg/consumer",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
+                            confirmed_feature("owned", "pkg/owned", children=[]),
+                            confirmed_feature("consumer", "pkg/consumer", children=[]),
                         ],
-                        status="确认",
-                        items=[],
                     ),
                 ],
-                status="确认",
-                items=[],
             ),
         )
 

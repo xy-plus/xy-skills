@@ -19,6 +19,28 @@ from map_fixture import (  # noqa: E402
 )
 
 
+def confirmed_feature(*args, **kwargs):
+    kwargs.setdefault("status", "确认")
+    kwargs.setdefault("items", [])
+    return feature(*args, **kwargs)
+
+
+def confirmed_root_feature(*args, **kwargs):
+    kwargs.setdefault("status", "确认")
+    kwargs.setdefault("items", [])
+    return make_root_feature(*args, **kwargs)
+
+
+def root_tree(children):
+    return confirmed_root_feature(
+        "root",
+        "",
+        subrepositories=[],
+        external_dependencies=[],
+        children=children,
+    )
+
+
 class FeatureCheckBase(unittest.TestCase):
     def setUp(self):
         self.repo = make_repo(
@@ -188,14 +210,12 @@ class FeatureCheckTest(FeatureCheckBase):
         ]
         for name, subrepositories, expected in cases:
             with self.subTest(value=name):
-                root = make_root_feature(
+                root = confirmed_root_feature(
                     "root",
                     "",
                     subrepositories=subrepositories,
                     external_dependencies=[],
                     children=[],
-                    status="确认",
-                    items=[],
                 )
                 self.set_features(root)
 
@@ -317,14 +337,12 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_reports_all_external_dependency_content_errors_together(self):
         self.write("README.md", "No external tools are mentioned here.\n")
         self.write("pkg/source.py", "value = 1\n")
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
             external_dependencies=["Unused", "pkg"],
-            children=[feature("package", "pkg", children=[], status="确认", items=[])],
-            status="确认",
-            items=[],
+            children=[confirmed_feature("package", "pkg", children=[])],
         )
         self.set_features(root)
 
@@ -340,7 +358,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.write(".gitignore", "/ordinary/\n")
         self.write("ordinary/file.py", "ignored data\n")
         self.set_features(
-            make_root_feature(
+            confirmed_root_feature(
                 "root",
                 "",
                 subrepositories=["tracked", "ordinary", "visible"],
@@ -447,7 +465,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.write("pkg/item.py", "value = 1\n")
         child = feature("child", "pkg", items=[], children=[], status="确认")
         del child["items"]
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
@@ -463,14 +481,13 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def assert_invalid_items(self, items, expected):
         self.set_features(
-            make_root_feature(
+            confirmed_root_feature(
                 "root",
                 "",
                 subrepositories=[],
                 external_dependencies=[],
                 items=items,
                 children=[],
-                status="确认",
             )
         )
         result = self.check()
@@ -546,14 +563,13 @@ class FeatureCheckTest(FeatureCheckBase):
                 )
 
     def test_rejects_item_status_outside_confirmed_or_draft(self):
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
             external_dependencies=[],
             items=[{"id": "core", "text": "输出正确结果。", "status": "待定"}],
             children=[],
-            status="确认",
         )
         self.set_features(root)
         result = self.check()
@@ -563,46 +579,41 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_accepts_valid_items_with_repeated_ids_on_different_features(self):
         self.write("pkg/item.py", "value = 1\n")
         item = {"id": "core", "text": "输出正确结果。", "status": "确认"}
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
             external_dependencies=[],
             items=[item],
             children=[
-                feature("child", "pkg", items=[item], children=[], status="确认")
+                confirmed_feature("child", "pkg", children=[], items=[item])
             ],
-            status="确认",
         )
         self.set_features(root)
         result = self.check()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rejects_an_invalid_identifier_and_duplicate_identifier(self):
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "Bad_ID",
             "",
             subrepositories=[],
             external_dependencies=[],
             children=[],
-            status="确认",
-            items=[],
         )
         self.set_features(root)
         result = self.check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("id", result.stdout + result.stderr)
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
             external_dependencies=[],
             children=[
-                feature("same", "pkg", children=[], status="确认", items=[]),
-                feature("same", "other", children=[], status="确认", items=[]),
+                confirmed_feature("same", "pkg", children=[]),
+                confirmed_feature("same", "other", children=[]),
             ],
-            status="确认",
-            items=[],
         )
         self.write("pkg/item.py", "value = 1\n")
         self.write("other/item.py", "value = 2\n")
@@ -643,14 +654,8 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_requires_the_root_to_cover_the_repository(self):
         self.set_features(
-            make_root_feature(
-                "root",
-                "pkg",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[],
-                status="确认",
-                items=[],
+            confirmed_root_feature(
+                "root", "pkg", subrepositories=[], external_dependencies=[], children=[]
             )
         )
         result = self.check()
@@ -659,16 +664,14 @@ class FeatureCheckTest(FeatureCheckBase):
 
     def test_rejects_a_null_feature_directory_with_actionable_error(self):
         self.write("pkg/item.py", "value = 1\n")
-        root = make_root_feature(
+        root = confirmed_root_feature(
             "root",
             "",
             subrepositories=[],
             external_dependencies=[],
             children=[
-                feature("package", None, children=[], status="确认", items=[]),
+                confirmed_feature("package", None, children=[]),
             ],
-            status="确认",
-            items=[],
         )
         self.set_features(root)
 
@@ -693,19 +696,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("填写", output)
 
         self.write("pkg/item.py", "value = 1\n")
-        self.set_features(
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature("package", 7, children=[], status="确认", items=[]),
-                ],
-                status="确认",
-                items=[],
-            )
-        )
+        self.set_features(root_tree([confirmed_feature("package", 7, children=[])]))
         result = self.check()
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 1)
@@ -725,19 +716,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.write("pkg/item.py", "value = 1\n")
         for name, directory in cases:
             with self.subTest(name=name):
-                root = make_root_feature(
-                    "root",
-                    "",
-                    subrepositories=[],
-                    external_dependencies=[],
-                    children=[
-                        feature(
-                            "package", directory, children=[], status="确认", items=[]
-                        ),
-                    ],
-                    status="确认",
-                    items=[],
-                )
+                root = root_tree([confirmed_feature("package", directory, children=[])])
                 self.set_features(root)
                 result = self.check()
                 output = result.stdout + result.stderr
@@ -749,17 +728,11 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_rejects_duplicate_feature_directories_with_both_features_named(self):
         self.write("pkg/first.py", "value = 1\n")
         self.set_features(
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature("first", "pkg", children=[], status="确认", items=[]),
-                    feature("second", "pkg", children=[], status="确认", items=[]),
-                ],
-                status="确认",
-                items=[],
+            root_tree(
+                [
+                    confirmed_feature("first", "pkg", children=[]),
+                    confirmed_feature("second", "pkg", children=[]),
+                ]
             )
         )
 
@@ -776,19 +749,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self,
     ):
         self.write("elsewhere/item.py", "value = 1\n")
-        self.set_features(
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature("package", "pkg", children=[], status="确认", items=[]),
-                ],
-                status="确认",
-                items=[],
-            )
-        )
+        self.set_features(root_tree([confirmed_feature("package", "pkg", children=[])]))
 
         result = self.check()
         output = result.stdout + result.stderr
@@ -802,26 +763,16 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_child_directory_must_be_nested_under_its_parent_directory(self):
         self.write("pkg/parent.py", "parent = 1\n")
         self.write("other/item.py", "value = 1\n")
-        root = make_root_feature(
-            "root",
-            "",
-            subrepositories=[],
-            external_dependencies=[],
-            children=[
-                feature(
+        root = root_tree(
+            [
+                confirmed_feature(
                     "package",
                     "pkg",
                     children=[
-                        feature(
-                            "outside", "other", children=[], status="确认", items=[]
-                        )
+                        confirmed_feature("outside", "other", children=[])
                     ],
-                    status="确认",
-                    items=[],
                 ),
-            ],
-            status="确认",
-            items=[],
+            ]
         )
         self.set_features(root)
 
@@ -838,25 +789,17 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_child_directory_cannot_skip_an_intermediate_feature_directory(self):
         self.write("a/b/item.py", "value = 1\n")
         self.write("a/b/c/item.py", "value = 2\n")
-        root = make_root_feature(
-            "root",
-            "",
-            subrepositories=[],
-            external_dependencies=[],
-            children=[
-                feature(
+        root = root_tree(
+            [
+                confirmed_feature(
                     "parent",
                     "a",
                     children=[
-                        feature("child", "a/b/c", children=[], status="确认", items=[])
+                        confirmed_feature("child", "a/b/c", children=[])
                     ],
-                    status="确认",
-                    items=[],
                 ),
-                feature("middle", "a/b", children=[], status="确认", items=[]),
-            ],
-            status="确认",
-            items=[],
+                confirmed_feature("middle", "a/b", children=[]),
+            ]
         )
         self.set_features(root)
 
@@ -873,30 +816,18 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_child_directory_may_be_below_ordinary_directories_inside_parent(self):
         self.write("pkg/src/module/main.py", "value = 1\n")
         self.set_features(
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature(
+            root_tree(
+                [
+                    confirmed_feature(
                         "package",
                         "pkg",
                         children=[
-                            feature(
-                                "module",
-                                "pkg/src/module",
-                                children=[],
-                                status="确认",
-                                items=[],
+                            confirmed_feature(
+                                "module", "pkg/src/module", children=[]
                             )
                         ],
-                        status="确认",
-                        items=[],
                     ),
-                ],
-                status="确认",
-                items=[],
+                ]
             )
         )
 

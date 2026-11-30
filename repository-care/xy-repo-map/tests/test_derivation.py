@@ -21,15 +21,50 @@ from map_fixture import (  # noqa: E402
 import repo_map_lib.map_data as map_data  # noqa: E402
 
 
-def child_tree(children):
+def child_tree(children, *, status="确认", items=None):
     return make_root_feature(
         "root",
         "",
         subrepositories=[],
         external_dependencies=[],
         children=children,
+        status=status,
+        items=[] if items is None else items,
+    )
+
+
+def confirmed_feature(feature_id, directory, *, children, items=None):
+    return feature(
+        feature_id,
+        directory,
+        children=children,
         status="确认",
-        items=[],
+        items=[] if items is None else items,
+    )
+
+
+def package_feature(children):
+    return confirmed_feature("package", "pkg", children=children)
+
+
+def package_module_feature():
+    return confirmed_feature("module", "pkg/module", children=[])
+
+
+def repository_care_tree():
+    return child_tree(
+        [
+            confirmed_feature(
+                "repository-care",
+                "repository-care",
+                children=[
+                    confirmed_feature(
+                        "repo-map", "repository-care/xy-repo-map", children=[]
+                    ),
+                ],
+            ),
+            confirmed_feature("observer", "observer", children=[]),
+        ]
     )
 
 
@@ -82,23 +117,13 @@ class DerivationTest(unittest.TestCase):
             },
             child_tree(
                 [
-                    feature(
+                    confirmed_feature(
                         "package",
                         "pkg",
                         children=[
-                            feature(
-                                "alpha",
-                                "pkg/alpha",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                            feature(
-                                "beta", "pkg/beta", children=[], status="确认", items=[]
-                            ),
+                            confirmed_feature("alpha", "pkg/alpha", children=[]),
+                            confirmed_feature("beta", "pkg/beta", children=[]),
                         ],
-                        status="确认",
-                        items=[],
                     ),
                 ]
             ),
@@ -121,40 +146,16 @@ class DerivationTest(unittest.TestCase):
                 "pkg/guide/guide.md": " A B \n\nC D\n",
                 "pkg/tests/test_docs.py": '"""TEST DOCS"""\n# test comment\n',
             },
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature(
-                        "package",
-                        "pkg",
-                        children=[
-                            feature(
-                                "module",
-                                "pkg/module",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                            feature(
-                                "api", "pkg/api", children=[], status="确认", items=[]
-                            ),
-                            feature(
-                                "guide",
-                                "pkg/guide",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                        ],
-                        status="确认",
-                        items=[],
+            child_tree(
+                [
+                    package_feature(
+                        [
+                            package_module_feature(),
+                            confirmed_feature("api", "pkg/api", children=[]),
+                            confirmed_feature("guide", "pkg/guide", children=[]),
+                        ]
                     ),
                 ],
-                status="确认",
-                items=[],
             ),
         )
 
@@ -364,44 +365,18 @@ class DerivationTest(unittest.TestCase):
                 "pkg/guide/guide.md": "See pkg/target/target.py for details.\ninvalid text\n",
                 "pkg/target/target.py": "value = 1\n",
             },
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
-                    feature(
+            child_tree(
+                [
+                    confirmed_feature(
                         "package",
                         "pkg",
                         children=[
-                            feature(
-                                "source",
-                                "pkg/source",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                            feature(
-                                "guide",
-                                "pkg/guide",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                            feature(
-                                "target",
-                                "pkg/target",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
+                            confirmed_feature("source", "pkg/source", children=[]),
+                            confirmed_feature("guide", "pkg/guide", children=[]),
+                            confirmed_feature("target", "pkg/target", children=[]),
                         ],
-                        status="确认",
-                        items=[],
                     ),
                 ],
-                status="确认",
-                items=[],
             ),
         )
         (repository / "pkg/source/main.py").write_bytes(
@@ -619,23 +594,9 @@ class DerivationTest(unittest.TestCase):
             },
             child_tree(
                 [
-                    feature(
-                        "alpha-shared",
-                        "alpha/shared",
-                        children=[],
-                        status="确认",
-                        items=[],
-                    ),
-                    feature(
-                        "beta-shared",
-                        "beta/shared",
-                        children=[],
-                        status="确认",
-                        items=[],
-                    ),
-                    feature(
-                        "observer", "observer", children=[], status="确认", items=[]
-                    ),
+                    confirmed_feature("alpha-shared", "alpha/shared", children=[]),
+                    confirmed_feature("beta-shared", "beta/shared", children=[]),
+                    confirmed_feature("observer", "observer", children=[]),
                 ]
             ),
         )
@@ -653,21 +614,7 @@ class DerivationTest(unittest.TestCase):
             },
             child_tree(
                 [
-                    feature(
-                        "package",
-                        "pkg",
-                        children=[
-                            feature(
-                                "module",
-                                "pkg/module",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                        ],
-                        status="确认",
-                        items=[],
-                    )
+                    package_feature([package_module_feature()])
                 ]
             ),
         )
@@ -684,24 +631,16 @@ class DerivationTest(unittest.TestCase):
             },
             child_tree(
                 [
-                    feature(
+                    confirmed_feature(
                         "workflow-capabilities",
                         "workflow-capabilities",
                         children=[
-                            feature(
-                                "scanner",
-                                "workflow-capabilities/scanner",
-                                children=[],
-                                status="确认",
-                                items=[],
+                            confirmed_feature(
+                                "scanner", "workflow-capabilities/scanner", children=[]
                             ),
                         ],
-                        status="确认",
-                        items=[],
                     ),
-                    feature(
-                        "observer", "observer", children=[], status="确认", items=[]
-                    ),
+                    confirmed_feature("observer", "observer", children=[]),
                 ]
             ),
         )
@@ -719,28 +658,7 @@ class DerivationTest(unittest.TestCase):
                 "repository-care/xy-repo-map/repo_map.py": "value = 2\n",
                 "observer/observe.py": "repository-care/xy-repo-map/not-tracked.py\n",
             },
-            child_tree(
-                [
-                    feature(
-                        "repository-care",
-                        "repository-care",
-                        children=[
-                            feature(
-                                "repo-map",
-                                "repository-care/xy-repo-map",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                        ],
-                        status="确认",
-                        items=[],
-                    ),
-                    feature(
-                        "observer", "observer", children=[], status="确认", items=[]
-                    ),
-                ]
-            ),
+            repository_care_tree(),
         )
 
         data = build_map(repository)
@@ -756,28 +674,7 @@ class DerivationTest(unittest.TestCase):
                 "repository-care/xy-repo-map/repo_map.py": "value = 2\n",
                 "observer/observe.py": "repository-care and xy-repo-map are used.\n",
             },
-            child_tree(
-                [
-                    feature(
-                        "repository-care",
-                        "repository-care",
-                        children=[
-                            feature(
-                                "repo-map",
-                                "repository-care/xy-repo-map",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
-                        ],
-                        status="确认",
-                        items=[],
-                    ),
-                    feature(
-                        "observer", "observer", children=[], status="确认", items=[]
-                    ),
-                ]
-            ),
+            repository_care_tree(),
         )
 
         data = build_map(repository)
@@ -913,18 +810,13 @@ class DerivationTest(unittest.TestCase):
         repository = make_repo(
             self,
             {"pkg/main.py": "value = 1\n"},
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                items=root_items,
-                children=[
-                    feature(
-                        "package", "pkg", items=child_items, children=[], status="确认"
+            child_tree(
+                [
+                    confirmed_feature(
+                        "package", "pkg", children=[], items=child_items
                     )
                 ],
-                status="确认",
+                items=root_items,
             ),
         )
 
@@ -938,15 +830,7 @@ class DerivationTest(unittest.TestCase):
         repository = make_repo(
             self,
             {"README.md": "Root.\n"},
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                items=items,
-                children=[],
-                status="确认",
-            ),
+            child_tree([], items=items),
         )
 
         data = build_map(repository)
@@ -959,15 +843,7 @@ class DerivationTest(unittest.TestCase):
         repository = make_repo(
             self,
             {"README.md": "Root.\n"},
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                status="起草",
-                items=items,
-                children=[],
-            ),
+            child_tree([], status="起草", items=items),
         )
 
         data = build_map(repository)

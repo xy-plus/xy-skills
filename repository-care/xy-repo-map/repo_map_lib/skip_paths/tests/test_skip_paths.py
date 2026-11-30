@@ -20,6 +20,22 @@ from map_fixture import (  # noqa: E402
 from repo_map_lib.map_data import build_map as derive_map  # noqa: E402
 
 
+def confirmed_feature(*args, **kwargs):
+    return feature(*args, status="确认", items=[], **kwargs)
+
+
+def confirmed_root(*, children, subrepositories, external_dependencies):
+    return make_root_feature(
+        "root",
+        "",
+        subrepositories=subrepositories,
+        external_dependencies=external_dependencies,
+        children=children,
+        status="确认",
+        items=[],
+    )
+
+
 def write_skip_list(repository, paths):
     skip_file = repository / "repo-map" / "skip.json"
     skip_file.write_text(json.dumps(paths), encoding="utf-8")
@@ -75,62 +91,36 @@ class SkipPathsTest(unittest.TestCase):
                 "beta/impl.py": "value = 1\n",
                 "archive/log.md": "secret-tool\n" * 20,
             },
-            make_root_feature(
-                "root",
-                "",
+            confirmed_root(
                 subrepositories=[],
                 external_dependencies=["visible-tool"],
                 children=[
-                    feature(
+                    confirmed_feature(
                         "alpha",
                         "alpha",
                         children=[
-                            feature(
-                                "source",
-                                "alpha/source",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
+                            confirmed_feature("source", "alpha/source", children=[]),
                         ],
-                        status="确认",
-                        items=[],
                     ),
-                    feature(
+                    confirmed_feature(
                         "reader",
                         "reader",
                         children=[
-                            feature(
-                                "reader-doc",
-                                "reader/guide",
-                                children=[],
-                                status="确认",
-                                items=[],
-                            ),
+                            confirmed_feature("reader-doc", "reader/guide", children=[]),
                         ],
-                        status="确认",
-                        items=[],
                     ),
-                    feature(
+                    confirmed_feature(
                         "hidden",
                         "pkg",
                         children=[
-                            feature(
-                                "hidden-file",
-                                "pkg/hidden_file",
-                                children=[],
-                                status="确认",
-                                items=[],
+                            confirmed_feature(
+                                "hidden-file", "pkg/hidden_file", children=[]
                             ),
                         ],
-                        status="确认",
-                        items=[],
                     ),
-                    feature("beta", "beta", children=[], status="确认", items=[]),
-                    feature("archive", "archive", children=[], status="确认", items=[]),
+                    confirmed_feature("beta", "beta", children=[]),
+                    confirmed_feature("archive", "archive", children=[]),
                 ],
-                status="确认",
-                items=[],
             ),
         )
         write_skip_list(repository, ["pkg/hidden_file/hidden.py", "archive/"])
@@ -213,22 +203,12 @@ class SkipPathsTest(unittest.TestCase):
                 "README.md": "Root guide.\n",
                 "docs/experiments/run.md": "First result.\n",
             },
-            make_root_feature(
-                "root",
-                "",
+            confirmed_root(
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature(
-                        "experiments",
-                        "docs/experiments",
-                        children=[],
-                        status="确认",
-                        items=[],
-                    ),
+                    confirmed_feature("experiments", "docs/experiments", children=[]),
                 ],
-                status="确认",
-                items=[],
             ),
         )
         write_skip_list(repository, ["docs/experiments/"])
