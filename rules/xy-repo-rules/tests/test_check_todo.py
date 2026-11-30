@@ -128,6 +128,7 @@ class SkippedRegionTests(unittest.TestCase):
             ("反引号围栏及其围栏行", "```\nR47 已完成。\n```\n"),
             ("波浪号围栏及其围栏行", "~~~\nR47 已完成。\n~~~\n"),
             ("引用块里的多层围栏代码", "> > ````text\n> > R47 已完成。\n> > `````\n"),
+            ("嵌套列表里的四格围栏代码", "- 外层\n  - 内层\n    ````text\n    R47 已完成。\n     `````\n"),
             ("混用围栏字符不能结束代码块", "````text\n```~\nR47 已完成。\n````\n"),
             ("行内代码", "示例 `R47 已完成。` 不作状态标记"),
             ("尖括号链接目标和中文括号文件名", "参见 [试验记录](<runs/已修复并验收（2026-09-23）.md>)"),
@@ -147,46 +148,31 @@ class SkippedRegionTests(unittest.TestCase):
     def test_html_comment_is_still_scanned(self) -> None:
         self.assertTrue(scan_todo_text("<!-- R47 已完成。 -->"))
 
-    def test_fence_inside_nested_list_item_is_skipped(self) -> None:
-        text = (
-            "- 外层条目\n"
-            "  - 内层条目\n"
-            "    ````text\n"
-            "    R47 已完成。\n"
-            "     `````\n"
-            "  - 下一个内层条目\n"
+    def test_fence_container_boundaries_preserve_body_detection(self) -> None:
+        examples = (
+            (
+                "列表项结束后检查正文",
+                "- 条目\n  ```\n  R47 已完成。\n正文 R48 已完成。\n",
+                [(4, "正文 R48 已完成。")],
+            ),
+            (
+                "引用块结束后检查正文",
+                "> ```\n> R47 已完成。\n正文 R48 已完成。\n",
+                [(3, "正文 R48 已完成。")],
+            ),
+            (
+                "顶层围栏内引用标记不提前闭合",
+                "```\n> ```\nR47 已完成。\n```\n正文 R48 已完成。\n",
+                [(5, "正文 R48 已完成。")],
+            ),
         )
-
-        self.assertFalse(scan_todo_text(text))
-
-    def test_list_item_end_ends_fence_before_following_body(self) -> None:
-        text = "- 条目\n  ```\n  R47 已完成。\n正文 R48 已完成。\n"
-
-        self.assertEqual(
-            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
-            [(4, "正文 R48 已完成。")],
-        )
-
-    def test_blockquote_end_ends_fence_before_following_body(self) -> None:
-        text = "> ```\n> R47 已完成。\n正文 R48 已完成。\n"
-
-        self.assertEqual(
-            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
-            [(3, "正文 R48 已完成。")],
-        )
-
-    def test_quote_marker_inside_top_level_fence_does_not_close_it(self) -> None:
-        text = "```\n> ```\nR47 已完成。\n```\n正文 R48 已完成。\n"
-
-        self.assertEqual(
-            [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
-            [(5, "正文 R48 已完成。")],
-        )
-
-    def test_fence_inside_multiple_blockquotes_is_skipped(self) -> None:
-        text = "> > ````text\n> > R47 已完成。\n> > `````\n"
-
-        self.assertFalse(scan_todo_text(text))
+        for description, text, expected in examples:
+            with self.subTest(description=description):
+                self.assertEqual(
+                    [(hit.line_number, hit.original) for hit in scan_todo_text(text)],
+                    expected,
+                    description,
+                )
 
 
 class CommandLineSupport(unittest.TestCase):
