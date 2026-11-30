@@ -145,6 +145,7 @@ RULE_STATUS_LABEL = Rule(
     ),
     "括号、条目开头或单独强调的标记是在给条目标状态。",
 )
+# 用户批准保留此规则，以免漏过正文中的完成叙述；个别业务场景可调整措辞。
 RULE_STATUS_CLAUSE = Rule(
     "状态词收住分句",
     re.compile(
