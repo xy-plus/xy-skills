@@ -14,6 +14,20 @@ GIT_ENV = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM":
 
 
 class CheckFileSizeTests(unittest.TestCase):
+    @staticmethod
+    def git(repository: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            ["git", "-C", str(repository), *arguments],
+            check=True,
+            capture_output=True,
+            env=GIT_ENV,
+        )
+
+    def initialize_repository(self, repository: Path, name: str, email: str) -> None:
+        self.git(repository, "init", "--quiet")
+        self.git(repository, "config", "--local", "user.name", name)
+        self.git(repository, "config", "--local", "user.email", email)
+
     def create_repository(
         self,
         file_sizes: dict[str, int],
@@ -22,32 +36,10 @@ class CheckFileSizeTests(unittest.TestCase):
         temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         repository = Path(temporary_directory.name)
-
-        subprocess.run(
-            ["git", "-C", str(repository), "init", "--quiet"],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
-        )
-        subprocess.run(
-            ["git", "-C", str(repository), "config", "user.name", "File Size Tests"],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
-        )
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(repository),
-                "config",
-                "--local",
-                "user.email",
-                "file-size-tests@example.invalid",
-            ],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
+        self.initialize_repository(
+            repository,
+            "File Size Tests",
+            "file-size-tests@example.invalid",
         )
 
         for path, size in file_sizes.items():
@@ -80,9 +72,16 @@ class CheckFileSizeTests(unittest.TestCase):
         )
         return repository
 
-    def run_checker(self, repository: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    def run_checker(
+        self,
+        repository: Path | None,
+        *arguments: str,
+    ) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, str(CHECKER), *arguments]
+        if repository is not None:
+            command.extend(["--repo", str(repository)])
         return subprocess.run(
-            [sys.executable, str(CHECKER), *arguments, "--repo", str(repository)],
+            command,
             capture_output=True,
             text=True,
             check=False,
@@ -258,31 +257,10 @@ class CheckFileSizeTests(unittest.TestCase):
         repository = self.create_repository({})
         nested_repository = repository / "module"
         nested_repository.mkdir()
-        subprocess.run(
-            ["git", "-C", str(nested_repository), "init", "--quiet"],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
-        )
-        subprocess.run(
-            ["git", "-C", str(nested_repository), "config", "user.name", "Nested Tests"],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
-        )
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(nested_repository),
-                "config",
-                "--local",
-                "user.email",
-                "nested-tests@example.invalid",
-            ],
-            check=True,
-            capture_output=True,
-            env=GIT_ENV,
+        self.initialize_repository(
+            nested_repository,
+            "Nested Tests",
+            "nested-tests@example.invalid",
         )
         (nested_repository / "large.bin").write_bytes(b"x" * 500_000)
         subprocess.run(
@@ -340,13 +318,7 @@ class CheckFileSizeTests(unittest.TestCase):
     def test_rejects_relative_repository_path(self) -> None:
         _repository = self.create_repository({})
 
-        result = subprocess.run(
-            [sys.executable, str(CHECKER), "--repo", "relative/path"],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        result = self.run_checker(None, "--repo", "relative/path")
 
         diagnostic = result.stdout + result.stderr
         self.assertEqual(result.returncode, 2, diagnostic)
@@ -366,13 +338,7 @@ class CheckFileSizeTests(unittest.TestCase):
     def test_requires_repository_argument(self) -> None:
         self.create_repository({})
 
-        result = subprocess.run(
-            [sys.executable, str(CHECKER)],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        result = self.run_checker(None)
 
         diagnostic = result.stdout + result.stderr
         self.assertEqual(result.returncode, 2, diagnostic)

@@ -149,8 +149,12 @@ class CommandLineSupport(unittest.TestCase):
         self.git(repository, "commit", "--quiet", "-m", "初始状态")
         return repository
 
-    def run_checker(self, repository: Path) -> subprocess.CompletedProcess[str]:
-        command = [sys.executable, str(CHECKER), "--repo", str(repository)]
+    def run_checker(self, repository: Path | None) -> subprocess.CompletedProcess[str]:
+        command = (
+            [sys.executable, str(CHECKER)]
+            if repository is None
+            else [sys.executable, str(CHECKER), "--repo", str(repository)]
+        )
         return subprocess.run(
             command,
             capture_output=True,
@@ -364,13 +368,7 @@ class CommandLineTests(CommandLineSupport):
         self.assertIn(r"R47 已完成。\\x1b", output_lines[0])
 
     def test_rejects_relative_repo_path(self) -> None:
-        result = subprocess.run(
-            [sys.executable, str(CHECKER), "--repo", "relative/path"],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        result = self.run_checker(Path("relative/path"))
 
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
@@ -384,13 +382,7 @@ class CommandLineTests(CommandLineSupport):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
     def test_requires_repo_argument(self) -> None:
-        result = subprocess.run(
-            [sys.executable, str(CHECKER)],
-            capture_output=True,
-            text=True,
-            check=False,
-            env=GIT_ENV,
-        )
+        result = self.run_checker(None)
 
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("--repo", result.stderr)
