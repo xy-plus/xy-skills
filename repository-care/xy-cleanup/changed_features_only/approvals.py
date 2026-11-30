@@ -253,6 +253,17 @@ def _current_snapshot(data, values):
     }
 
 
+def _why_comparison_key(why):
+    # 认可提交在迁移前，Git 历史不能改，所以比较时要换算。
+    # 当前清单仍只由校验器接受 {text, status}。
+    if not isinstance(why, dict):
+        return why, None
+    status = why.get("status")
+    if "status" not in why:
+        status = "起草" if why.get("source") == "起草" else "确认"
+    return why.get("text"), status
+
+
 def _registration_changed(old_snapshot, current_snapshot, feature_id):
     old_features = old_snapshot["features"]
     current_features = current_snapshot["features"]
@@ -260,8 +271,12 @@ def _registration_changed(old_snapshot, current_snapshot, feature_id):
         return True
     old = old_features[feature_id]
     current = current_features[feature_id]
-    keys = ("title", "what", "why", "items")
+    keys = ("title", "what", "items")
     if any(old.get(key) != current.get(key) for key in keys):
+        return True
+    if _why_comparison_key(old.get("why")) != _why_comparison_key(
+        current.get("why")
+    ):
         return True
     if feature_id == current_snapshot["root"]:
         root_keys = ("subrepositories", "external_dependencies")

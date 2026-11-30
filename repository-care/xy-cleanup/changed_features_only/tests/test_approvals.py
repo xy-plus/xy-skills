@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPOSITORY_CARE / "tests"))
 sys.path.insert(0, str(XY_CLEANUP_DIRECTORY / "changed_features_only"))
 
 from map_fixture import make_cleanup_repo  # noqa: E402
+from approvals import _registration_changed  # noqa: E402
 
 
 COMMAND = XY_CLEANUP_DIRECTORY / "changed_features_only" / "approvals.py"
@@ -68,6 +69,91 @@ def answers_document(title, feature_ids, choices=None):
             for feature_id in feature_ids
         },
     }
+
+
+def registration_snapshot(why):
+    return {
+        "root": "root",
+        "features": {
+            "alpha": {
+                "id": "alpha",
+                "title": "Alpha",
+                "what": "描述 alpha。",
+                "why": why,
+                "items": [],
+                "children": [],
+            }
+        },
+    }
+
+
+def legacy_why(text, source):
+    return {
+        "text": text,
+        "source": source,
+        "quote": "历史夹具文字" if source == "原话" else "",
+        "from": "历史夹具来源",
+    }
+
+
+class RegistrationComparisonTest(unittest.TestCase):
+    def changed(self, old_why, current_why):
+        return _registration_changed(
+            registration_snapshot(old_why),
+            registration_snapshot(current_why),
+            "alpha",
+        )
+
+    def test_legacy_approved_reasons_match_current_confirmed_reason(self):
+        for source in ("原话", "确认"):
+            with self.subTest(source=source):
+                self.assertFalse(
+                    self.changed(
+                        legacy_why("避免重复清扫。", source),
+                        {"text": "避免重复清扫。", "status": "确认"},
+                    )
+                )
+
+    def test_legacy_draft_reason_matches_current_draft_reason(self):
+        self.assertFalse(
+            self.changed(
+                legacy_why("仍需用户决定。", "起草"),
+                {"text": "仍需用户决定。", "status": "起草"},
+            )
+        )
+
+    def test_legacy_draft_to_current_confirmed_reason_is_a_change(self):
+        self.assertTrue(
+            self.changed(
+                legacy_why("仍需用户决定。", "起草"),
+                {"text": "仍需用户决定。", "status": "确认"},
+            )
+        )
+
+    def test_reason_text_change_is_detected_across_old_and_new_shapes(self):
+        cases = (
+            (
+                legacy_why("旧理由。", "确认"),
+                {"text": "新理由。", "status": "确认"},
+            ),
+            (
+                {"text": "旧理由。", "status": "确认"},
+                {"text": "新理由。", "status": "确认"},
+            ),
+        )
+        for old_why, current_why in cases:
+            with self.subTest(old_why=old_why):
+                self.assertTrue(self.changed(old_why, current_why))
+
+    def test_current_reason_shapes_keep_exact_comparison_behavior(self):
+        reason = {"text": "当前理由。", "status": "起草"}
+        self.assertFalse(self.changed(reason, {"text": "当前理由。", "status": "起草"}))
+        self.assertTrue(
+            self.changed(
+                reason,
+                {"text": "当前理由。", "status": "确认"},
+            )
+        )
 
 
 class ApprovalPlanTest(unittest.TestCase):
