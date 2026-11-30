@@ -28,6 +28,7 @@ def run_map_command(command, repository, output):
 
 sys.path.insert(0, str(ROOT / "repository-care"))
 sys.path.insert(0, str(LIBRARY))
+from repo_map_lib.git_repository import run_git as run_repository_git  # noqa: E402
 from repo_map_lib.map_data import build_map as build_repository_map  # noqa: E402
 
 
@@ -111,12 +112,7 @@ def write_feature_map(repository, feature_tree):
 
 
 def run_git(repository, *arguments):
-    return subprocess.run(
-        ["git", "-C", str(repository), *arguments],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+    return run_repository_git(repository, *arguments, check=True).stdout.strip()
 
 
 def initialize_git_repository(repository, username, email):
