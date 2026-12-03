@@ -1,13 +1,18 @@
 import json
+import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
+SCRIPT_DIRECTORY = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPT_DIRECTORY))
+import clean  # noqa: E402
 
-SCRIPT = Path(__file__).resolve().parents[1] / "clean.py"
+SCRIPT = SCRIPT_DIRECTORY / "clean.py"
 
 
 class EarlyDeleteTests(unittest.TestCase):
@@ -59,6 +64,25 @@ class EarlyDeleteTests(unittest.TestCase):
         self.assertEqual(sibling.read_text(encoding="utf-8"), "保留")
         self.assertTrue(self.item.is_dir())
         self.assertTrue(self.root.is_dir())
+
+    def test_early_delete_rejects_foreign_owned_directory_before_trash_move(self):
+        owner_uid = self.target.stat().st_uid
+        output, errors = io.StringIO(), io.StringIO()
+        request = clean.ObsoleteDeleteRequest(
+            str(self.target), self.home / ".claude" / "settings.json", output, errors,
+        )
+
+        with mock.patch("clean.os.getuid", return_value=owner_uid + 1):
+            status = clean.delete_obsolete(request)
+
+        trash = self.root / clean.TRASH_NAME
+        self.assertEqual(status, 1)
+        self.assertTrue(self.target.is_dir())
+        self.assertTrue((self.target / "output.txt").exists())
+        self.assertFalse(trash.exists())
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn(str(self.target), errors.getvalue())
+        self.assertIn(f"uid={owner_uid}", errors.getvalue())
     def test_delete_rejects_root_project_inbox_outside_and_nonliteral_targets(self):
         inbox = self.project / "xy-goal-inbox"
         session_inbox = inbox / "session-1"

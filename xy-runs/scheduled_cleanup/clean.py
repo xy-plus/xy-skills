@@ -103,6 +103,48 @@ def remove_item(path):
         path.unlink()
 
 
+def first_foreign_owned_directory(root_descriptor, name, item, expected_item):
+    """Find a directory not owned by this user without changing the tree."""
+    current = os.stat(name, dir_fd=root_descriptor, follow_symlinks=False)
+    if not os.path.samestat(expected_item, current):
+        raise OSError(f"清理项在目录属主检查前发生变化：{item}")
+    if not stat.S_ISDIR(current.st_mode):
+        return None
+
+    descriptor = os.open(name, DIRECTORY_OPEN_FLAGS, dir_fd=root_descriptor)
+    try:
+        if not os.path.samestat(current, os.fstat(descriptor)):
+            raise OSError(f"清理项在目录属主检查前发生变化：{item}")
+
+        current_uid = os.getuid()
+
+        def find_in_directory(directory_descriptor, directory_path):
+            details = os.fstat(directory_descriptor)
+            if details.st_uid != current_uid:
+                return directory_path, details.st_uid
+            with os.scandir(directory_descriptor) as children:
+                for child in children:
+                    if not child.is_dir(follow_symlinks=False):
+                        continue
+                    child_path = directory_path / child.name
+                    expected_child = child.stat(follow_symlinks=False)
+                    child_descriptor = os.open(
+                        child.name, DIRECTORY_OPEN_FLAGS, dir_fd=directory_descriptor)
+                    try:
+                        if not os.path.samestat(expected_child, os.fstat(child_descriptor)):
+                            raise OSError(f"目录在属主检查前发生变化：{child_path}")
+                        foreign = find_in_directory(child_descriptor, child_path)
+                        if foreign is not None:
+                            return foreign
+                    finally:
+                        os.close(child_descriptor)
+            return None
+
+        return find_in_directory(descriptor, item)
+    finally:
+        os.close(descriptor)
+
+
 class CleanerError(ValueError):
     """A configured path or explicitly selected target violates the cleanup boundary."""
 
@@ -201,6 +243,12 @@ def delete_candidate(plan, candidate):
                     entry = validate_candidate(plan, candidate, root_descriptor)
                     if entry is None:
                         return 0
+                    foreign = first_foreign_owned_directory(
+                        root_descriptor, candidate.name, item, candidate.expected_item)
+                    if foreign is not None:
+                        foreign_path, owner_uid = foreign
+                        raise CleanerError(
+                            f"目录不归当前用户：{foreign_path}（属主 uid={owner_uid}）")
                     destination = move_candidate_to_trash(
                         root_descriptor, outer_descriptor, handles, candidate.name)
                 remove_item(destination)

@@ -17,7 +17,7 @@ from cleanup_test_support import stop_process
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
-import clean
+import clean  # noqa: E402
 
 SCRIPT = SCRIPT_DIRECTORY / "clean.py"
 
@@ -193,6 +193,29 @@ class CleanerTestCase(unittest.TestCase):
         self.assertFalse(item_data.exists())
         self.assertFalse(leftover_data.exists())
         self.assertEqual(list(trash.iterdir()), [])
+
+    def test_foreign_owned_directory_stays_in_place_and_other_items_continue(self):
+        item = self.root / "foreign-owned-item"
+        item.mkdir()
+        (item / "data").write_text("preserve")
+        other = self.root / "ordinary-file"
+        other.write_text("delete")
+        owner_uid = item.stat().st_uid
+        trash = self.root / ".runs-cleaner-trash"
+
+        with mock.patch("clean.os.getuid", return_value=owner_uid + 1):
+            status, paths, errors = self.run_cleaner(
+                [str(self.root)], "delete", self.cutoff
+            )
+
+        self.assertEqual(status, 1)
+        self.assertTrue(item.is_dir())
+        self.assertEqual((item / "data").read_text(), "preserve")
+        self.assertFalse(other.exists())
+        self.assertEqual(paths, [str(other)])
+        self.assertEqual(list(trash.iterdir()), [])
+        self.assertIn(str(item), errors)
+        self.assertIn(f"uid={owner_uid}", errors)
 
     # Root globs expand, and a missing root does not block existing matches.
     def test_root_globs_and_missing_roots(self):
