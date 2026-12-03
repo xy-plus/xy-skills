@@ -83,6 +83,72 @@ class EarlyDeleteTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "")
         self.assertIn(str(self.target), errors.getvalue())
         self.assertIn(f"uid={owner_uid}", errors.getvalue())
+
+    def test_early_delete_skips_foreign_trash_residual_and_deletes_target(self):
+        trash = self.root / clean.TRASH_NAME
+        residual = trash / "legacy-residual"
+        foreign_directory = residual / "logs" / "leafgen"
+        foreign_directory.mkdir(parents=True)
+        log = foreign_directory / "run.log"
+        log.write_text("keep", encoding="utf-8")
+        recoverable = trash / "recoverable"
+        recoverable.mkdir()
+        (recoverable / "data").write_text("remove", encoding="utf-8")
+        owner_uid = residual.stat().st_uid
+        actual_uid = os.getuid()
+        getuid_calls = 0
+
+        def fake_foreign_owner():
+            nonlocal getuid_calls
+            getuid_calls += 1
+            return owner_uid + 1 if getuid_calls == 1 else actual_uid
+
+        output, errors = io.StringIO(), io.StringIO()
+        request = clean.ObsoleteDeleteRequest(
+            str(self.target), self.home / ".claude" / "settings.json", output, errors,
+        )
+        with mock.patch("clean.os.getuid", side_effect=fake_foreign_owner):
+            status = clean.delete_obsolete(request)
+
+        self.assertEqual(status, 0)
+        self.assertFalse(self.target.exists())
+        self.assertTrue(residual.is_dir())
+        self.assertEqual(log.read_text(encoding="utf-8"), "keep")
+        self.assertFalse(recoverable.exists())
+        self.assertEqual(output.getvalue(), f'"{self.target}"\n')
+        warnings = errors.getvalue().splitlines()
+        self.assertEqual(len(warnings), 1, warnings)
+        self.assertIn("warning:", warnings[0])
+        self.assertIn(str(residual), warnings[0])
+        self.assertIn(f"uid={owner_uid}", warnings[0])
+        self.assertIn("root", warnings[0])
+        self.assertNotIn("error:", warnings[0])
+
+    def test_early_delete_stops_after_a_real_trash_recovery_error(self):
+        trash = self.root / clean.TRASH_NAME
+        leftover = trash / "interrupted-removal"
+        leftover.mkdir(parents=True)
+        (leftover / "data").write_text("preserve", encoding="utf-8")
+        output, errors = io.StringIO(), io.StringIO()
+        request = clean.ObsoleteDeleteRequest(
+            str(self.target), self.home / ".claude" / "settings.json", output, errors,
+        )
+        real_remove = clean.remove_item
+
+        def fail_recovery(path):
+            if path.name == leftover.name:
+                raise PermissionError("test recovery failure")
+            return real_remove(path)
+
+        with mock.patch("clean.remove_item", side_effect=fail_recovery):
+            status = clean.delete_obsolete(request)
+
+        self.assertEqual(status, 1)
+        self.assertTrue(self.target.is_dir())
+        self.assertTrue((self.target / "output.txt").exists())
+        self.assertTrue((leftover / "data").exists())
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("test recovery failure", errors.getvalue())
     def test_delete_rejects_root_project_inbox_outside_and_nonliteral_targets(self):
         inbox = self.project / "xy-goal-inbox"
         session_inbox = inbox / "session-1"

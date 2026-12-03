@@ -111,12 +111,14 @@ def first_foreign_owned_directory(root_descriptor, name, item, expected_item):
     if not stat.S_ISDIR(current.st_mode):
         return None
 
+    current_uid = os.getuid()
+    if current.st_uid != current_uid:
+        return item, current.st_uid
+
     descriptor = os.open(name, DIRECTORY_OPEN_FLAGS, dir_fd=root_descriptor)
     try:
         if not os.path.samestat(current, os.fstat(descriptor)):
             raise OSError(f"清理项在目录属主检查前发生变化：{item}")
-
-        current_uid = os.getuid()
 
         def find_in_directory(directory_descriptor, directory_path):
             details = os.fstat(directory_descriptor)
@@ -124,10 +126,17 @@ def first_foreign_owned_directory(root_descriptor, name, item, expected_item):
                 return directory_path, details.st_uid
             with os.scandir(directory_descriptor) as children:
                 for child in children:
-                    if not child.is_dir(follow_symlinks=False):
+                    expected_child = child.stat(follow_symlinks=False)
+                    if not stat.S_ISDIR(expected_child.st_mode):
                         continue
                     child_path = directory_path / child.name
-                    expected_child = child.stat(follow_symlinks=False)
+                    if expected_child.st_uid != current_uid:
+                        current_child = os.stat(
+                            child.name, dir_fd=directory_descriptor,
+                            follow_symlinks=False)
+                        if not os.path.samestat(expected_child, current_child):
+                            raise OSError(f"目录在属主检查前发生变化：{child_path}")
+                        return child_path, current_child.st_uid
                     child_descriptor = os.open(
                         child.name, DIRECTORY_OPEN_FLAGS, dir_fd=directory_descriptor)
                     try:
@@ -191,6 +200,17 @@ def recover_trash(outer, expected, errors):
             for name in sorted(os.listdir(trash_descriptor)):
                 leftover = Path(f"/proc/self/fd/{trash_descriptor}") / name
                 try:
+                    expected_leftover = os.stat(
+                        name, dir_fd=trash_descriptor, follow_symlinks=False)
+                    foreign = first_foreign_owned_directory(
+                        trash_descriptor, name, trash / name, expected_leftover)
+                    if foreign is not None:
+                        foreign_path, owner_uid = foreign
+                        print(
+                            f"warning: {foreign_path}: 目录属主 uid={owner_uid}，"
+                            f"需该属主或 root 才能删除；跳过回收条目 {trash / name}",
+                            file=errors)
+                        continue
                     remove_item(leftover)
                 except OSError as error:
                     print(f"error: {trash / name}: {error}", file=errors)

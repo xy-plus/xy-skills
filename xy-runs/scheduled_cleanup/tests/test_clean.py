@@ -217,6 +217,31 @@ class CleanerTestCase(unittest.TestCase):
         self.assertIn(str(item), errors)
         self.assertIn(f"uid={owner_uid}", errors)
 
+    def test_foreign_owned_trash_residual_does_not_block_periodic_delete(self):
+        trash = self.root / clean.TRASH_NAME
+        residual = trash / "legacy-residual"
+        foreign_directory = residual / "logs" / "leafgen"
+        foreign_directory.mkdir(parents=True)
+        (foreign_directory / "run.log").write_text("keep")
+        ordinary = self.root / "ordinary-file"
+        ordinary.write_text("delete")
+        owner_uid = residual.stat().st_uid
+
+        with mock.patch("clean.os.getuid", return_value=owner_uid + 1):
+            status, paths, errors = self.run_cleaner(
+                [str(self.root)], "delete", self.cutoff
+            )
+
+        self.assertEqual(status, 0)
+        self.assertEqual(paths, [str(ordinary)])
+        self.assertFalse(ordinary.exists())
+        self.assertTrue(residual.is_dir())
+        self.assertEqual((foreign_directory / "run.log").read_text(), "keep")
+        self.assertIn(str(residual), errors)
+        self.assertIn(f"uid={owner_uid}", errors)
+        self.assertIn("warning:", errors)
+        self.assertNotIn("error:", errors)
+
     # Root globs expand, and a missing root does not block existing matches.
     def test_root_globs_and_missing_roots(self):
         first = self.root / "-first"
