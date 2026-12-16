@@ -54,6 +54,11 @@
       "status": "确认"
     },
     {
+      "id": "skip-writing-plans",
+      "text": "设计获批后不再另写实现计划，审过的规格直接交工作子代理实现。",
+      "status": "起草"
+    },
+    {
       "id": "track-work-contract",
       "text": "按本流程做的任务都用目标契约跟踪用户原话、待办事项和验收条件；没有契约时先建立。",
       "status": "确认"

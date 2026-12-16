@@ -6,7 +6,7 @@ description: 讨论、调查或可能改代码时使用的标准工作流程。
 
 讨论、调查或可能改代码前，加载本流程、`xy-goal`、`superpowers:brainstorming` 和 `sync-think`；加载完再开始，包括读代码、读文档、运行命令和讨论。`superpowers` 必须只启用 7.0.2。开工前用 `claude plugin list` 核对；不符就停下并按 README 安装固定版本。引用的 skill 与本流程冲突时，以本流程为准。
 
-按 `superpowers:brainstorming` 7.0.2 原文判定任务规模，不另加判据，并告知用户档位和原因，不等回复。快速任务是请求已提供所需信息的任务：跳过讨论、spec 编写和规格审查，从本流程第 2 步开始，仍完成实现、终审、全套测试和合入。Spike（短调查）只答问题，调查中产生的临时代码不并入产品。小改动和项目走完整流程；spec 按规模简写或写全。项目 spec 写完后做 builder check（构建者检查），确认没有会改变计划的未决问题，再审规格。
+按 `superpowers:brainstorming` 7.0.2 原文判定任务规模，不另加判据，并告知用户档位和原因，不等回复。快速任务是请求已提供所需信息的任务：跳过讨论、spec 编写和规格审查，从本流程第 2 步开始，仍完成实现、终审、全套测试和合入。Spike（短调查）只答问题，调查中产生的临时代码不并入产品。小改动和项目走完整流程；spec 按规模简写或写全。项目 spec 写完后做 builder check（构建者检查），确认没有会改变计划的未决问题，再审规格。`superpowers:brainstorming` 批准设计后不调用 `superpowers:writing-plans`，审过的 spec 按第 2 步直接交工作子代理。
 
 ## 工作流程
 
