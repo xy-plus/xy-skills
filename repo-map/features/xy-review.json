@@ -169,6 +169,11 @@
       "status": "确认"
     },
     {
+      "id": "review-pushback-before-next-step",
+      "text": "「改了就过」里有意见被顶回时，提该意见的审查者续审通过后才往下走；全部照改的不再复审。",
+      "status": "起草"
+    },
+    {
       "id": "ask-on-visible-changes",
       "text": "规格外改动若改变用户行为、用法或用户规则，先交用户决定；无来源支持的改动删除。",
       "status": "确认"
