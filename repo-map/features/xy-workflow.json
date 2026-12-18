@@ -44,6 +44,11 @@
       "status": "确认"
     },
     {
+      "id": "review-spike-answer",
+      "text": "纯调查的答案交出前，按研究任务经主审审过。",
+      "status": "起草"
+    },
+    {
       "id": "scale-spec-to-task",
       "text": "小改动和项目都走完整阶段；小改动写简短规格，项目写完整规格。",
       "status": "确认"
@@ -165,7 +170,7 @@
     },
     {
       "id": "rerun-acceptance-before-merge",
-      "text": "合入前在最终提交上重跑验收。",
+      "text": "合入前，最终提交上没跑过验收就重跑。",
       "status": "起草"
     },
     {
@@ -195,7 +200,7 @@
     },
     {
       "id": "work-until-acceptance-passes",
-      "text": "工作子代理改到验收全部通过才交回，且不改验收。",
+      "text": "工作子代理改到验收全部通过才交回；不改验收，认为验收有错就停下报告编排者。",
       "status": "起草"
     },
     {
