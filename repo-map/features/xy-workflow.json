@@ -35,8 +35,8 @@
     },
     {
       "id": "quick-task-path",
-      "text": "请求已提供快速任务所需信息时，跳过讨论、spec 编写和 spec 审查，但仍完成终审、全套测试和合入。",
-      "status": "确认"
+      "text": "请求已提供快速任务所需信息时，跳过讨论，只写验收，仍完成实现、终审、全套测试和合入。",
+      "status": "起草"
     },
     {
       "id": "spike-answer-only",
@@ -55,7 +55,17 @@
     },
     {
       "id": "skip-writing-plans",
-      "text": "设计获批后不再另写实现计划，审过的规格直接交工作子代理实现。",
+      "text": "设计获批后不再另写实现计划，写好验收、需要时审过规格，就交工作子代理实现。",
+      "status": "起草"
+    },
+    {
+      "id": "write-acceptance-first",
+      "text": "动手前由编排者按用户原话写好验收：完成标准、用真实入口和与真实同形输入的可执行检查、边界和要用户定的事。",
+      "status": "起草"
+    },
+    {
+      "id": "review-spec-only-when-needed",
+      "text": "只有验收本身说不清、要做架构取舍或列有要用户定的事时，才按 xy-review 两步法（主审、剃刀）审规格再实现。",
       "status": "起草"
     },
     {
@@ -145,8 +155,18 @@
     },
     {
       "id": "final-review-and-verification",
-      "text": "实现完成后更新到最新主分支，并通过独立终审和全套验证后才进入合入。",
-      "status": "确认"
+      "text": "验收全过后更新到最新主分支，对整个改动做一次独立终审，并通过全套验证后才进入合入。",
+      "status": "起草"
+    },
+    {
+      "id": "submit-acceptance-for-review",
+      "text": "终审时把验收和它的运行结果一并交给审查者。",
+      "status": "起草"
+    },
+    {
+      "id": "rerun-acceptance-before-merge",
+      "text": "合入前在最终提交上重跑验收。",
+      "status": "起草"
     },
     {
       "id": "fast-forward-and-push",
@@ -170,7 +190,17 @@
     },
     {
       "id": "test-driven-implementation",
-      "text": "按审过的 spec（快速任务按用户原话）派一个工作子代理实现，并带 superpowers:test-driven-development。",
+      "text": "按 spec 派一个工作子代理实现，并带 superpowers:test-driven-development。",
+      "status": "起草"
+    },
+    {
+      "id": "work-until-acceptance-passes",
+      "text": "工作子代理改到验收全部通过才交回，且不改验收。",
+      "status": "起草"
+    },
+    {
+      "id": "rehearse-irreversible-actions",
+      "text": "不可逆、对外的动作在实现时只在隔离副本演练，终审通过后才真做。",
       "status": "起草"
     },
     {
