@@ -88,7 +88,8 @@ def start(handoff_path, directory, name):
     if name in names:
         print(f"会话名字已存在：{name}")
         return 1
-    prompt = (f"请先读交接说明 {handoff}，然后照做。这件事由你全权负责，"
+    prompt = (f"请先读交接说明 {handoff}。用户原话以原件为准；派方写的其余内容是它的判断，"
+              "不要全信，合理质疑，拿不准先问派方。这件事由你全权负责，"
               "结论按交接说明里的回复方式汇报。")
     try:
         return subprocess.run(["claude", "--bg", "-n", name, prompt],
