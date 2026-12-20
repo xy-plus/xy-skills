@@ -166,8 +166,8 @@ class CheckHandoffTest(unittest.TestCase):
         self.assertEqual(launched["cwd"], str(start_directory))
         self.assertEqual(launched["argv"], [
             "--bg", "-n", "handoff-name",
-            f"请先读交接说明 {self.path.resolve()}。用户原话以原件为准；派方写的其余内容是它的判断，"
-            "不要全信，合理质疑，拿不准先问派方。这件事由你全权负责，结论按交接说明里的回复方式汇报。",
+            f"请先读交接说明 {self.path.resolve()}。交接说明是派方的理解，"
+            "不要全信，合理质疑，拿不准先问派方或用户。这件事由你全权负责，结论按交接说明里的回复方式汇报。",
         ])
 
     def test_start_does_not_call_claude_when_handoff_check_fails(self):

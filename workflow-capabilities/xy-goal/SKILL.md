@@ -4,7 +4,7 @@ description: 仅在用户或文档明确要求使用 xy-goal 时调用；只提�
 
 # xy-goal
 
-xy-goal 以用户原话为准，自动记录、对账并验收长目标，支持跨会话接续；hook 自动记录，agent 不手抄。前提与 hook 配置见 [README.md](README.md)；判据不能悄悄放宽。
+xy-goal 把用户每条消息逐字存档，按存档对账并验收长目标，支持跨会话接续；hook 自动记录，agent 不手抄。前提与 hook 配置见 [README.md](README.md)；判据不能悄悄放宽。
 
 ## 契约与命令
 
