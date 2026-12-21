@@ -91,7 +91,7 @@
     },
     {
       "id": "limit-map-structure-changes",
-      "text": "功能的实质增删、合并和改名只在仓库清扫时进行；已有功能的入口或格式维护不额外打断用户。"
+      "text": "功能的实质增删、合并和改名只在 xy-cleanup 自动精简时做；已有功能的入口或格式维护不额外打断用户。"
     },
     {
       "id": "isolate-worktree",
@@ -176,6 +176,10 @@
     {
       "id": "report-merged-feature-map-changes",
       "text": "合入推送后，功能图登记有改动时出新图、发布当前图，并向用户提供改动清单和与 spec 计划不一致之处。"
+    },
+    {
+      "id": "start-simplify-after-merge",
+      "text": "每次任务按本流程合入推送、发布有改动的功能图后，对本次合入的每个有功能图的仓运行 simplify.py start --repo <仓根> --since <合入前主线提交>；精简会话自己的合入不再触发。"
     }
   ],
   "children": []

@@ -1,179 +1,84 @@
 {
   "id": "xy-cleanup",
-  "title": "仓库清扫",
-  "what": "按功能展示改动和理由，让用户决定保留或删除，并记下认可的功能和提交。",
-  "why": "定期清扫只需要把新增或变过的功能展示给用户逐个审批。",
+  "title": "自动精简",
+  "what": "自动挑选该精简的功能，把实现写短；有证据没人用的东西才删，并报告结果。",
+  "why": "功能越积越多但没人主动发起清扫；自动精简能在任务后检查近期改动和长期未动功能，而用证据和全套测试保住行为。",
   "directory": "repository-care/xy-cleanup",
   "items": [
     {
-      "id": "explicit-scope",
-      "text": "每次清扫都明确仓库绝对路径和功能范围，范围为功能 id 列表或全部。"
+      "id": "feature-or-all",
+      "text": "用户可以点名仓库内的功能或选择全部功能启动精简。"
     },
     {
-      "id": "map-update-scope",
-      "text": "画图、更新图或看图触发的清扫覆盖全图；用户指定局部范围时不得自行扩大范围。"
+      "id": "task-merge-trigger",
+      "text": "每次 xy-workflow 任务合入后，自动精简本次改到且七天内未精简的功能。"
     },
     {
-      "id": "isolated-worktree",
-      "text": "清扫产生的修改在隔离工作树中完成。"
+      "id": "idle-feature-trigger",
+      "text": "任务合入后的精简也会挑选连续三十天没有改动且没有精简过的功能。"
     },
     {
-      "id": "actual-use-judgment",
-      "text": "是否保留实体由它对实际使用的价值决定，代码调用、测试存在或文档描述本身不足以证明需要。"
+      "id": "cooldown",
+      "text": "精简过的功能七天内跳过，用户点名该功能时例外。"
     },
     {
-      "id": "usage-source-agreement",
-      "text": "用户能查到经确认的实际使用证据来源，来源约定未经请求不自行更改。"
+      "id": "single-session",
+      "text": "同一仓库同时只运行一个精简会话；已有同名会话时不再启动。"
     },
     {
-      "id": "usage-coverage-candidates",
-      "text": "按 README「实际使用」来源短跑并量覆盖，同时记录每条来源指到的配置、部署和调用方，经校验后供卡片判断。"
+      "id": "no-self-trigger",
+      "text": "精简会话合入自己的改动后不会再次启动精简。"
     },
     {
-      "id": "skip-boundary",
-      "text": "不纳入清扫的内容有明确边界，边界变化由用户决定。"
+      "id": "batch-limit",
+      "text": "自动精简每批最多四千直属行；手动精简按四千行分批，单个更大的文件单独处理。"
     },
     {
-      "id": "before-map-visible",
-      "text": "用户在审查开始前能查看清扫前的功能图。"
+      "id": "preserve-behavior",
+      "text": "精简后所选功能的 what、条目、对外命令、接口和文件格式继续成立。"
     },
     {
-      "id": "test-baseline",
-      "text": "用户能比较清扫前后的全套测试结果并识别本次改动引入的回归。"
+      "id": "half-challenge",
+      "text": "以直属文件减掉一半为冲刺目标；做不到时写明实际减量和原因，不为凑数删改。"
     },
     {
-      "id": "changed-feature-plan",
-      "text": "默认审查自上次认可后发生变化的功能，用户要求重审时覆盖所选范围内全部功能。"
+      "id": "usage-evidence",
+      "text": "只有实际使用来源、成功短跑覆盖和调用关系两头查完且都未发现使用者时，才删没人用的内容。"
     },
     {
-      "id": "planned-feature-coverage",
-      "text": "计划中的每个功能都必须有一张卡片；缺卡或多卡时拒绝拼页。"
+      "id": "unregistered-users",
+      "text": "根功能未登记 used_by_repositories 时不删没人用的内容，并在报告中列出本机发现的登记建议。"
     },
     {
-      "id": "review-evidence-pack",
-      "text": "审查者可查看实际使用记录和历次清扫决定；功能图直接显示理由文字。"
+      "id": "explain-deletions",
+      "text": "删掉的功能、条目和测试逐项说明理由；改写的 Markdown 逐段列出原文和新写法。"
     },
     {
-      "id": "implementation-completeness",
-      "text": "卡片指出功能条目没有做到、已做到却没有写入图里的地方；不以缺测试判定功能未实现。"
+      "id": "test-integrity",
+      "text": "全套测试必须通过；不得为了通过而删用例、放宽断言或改期望值。"
     },
     {
-      "id": "reason-validity-review",
-      "text": "卡片展示功能理由文字，审查理由是否能说明功能存在的必要。"
+      "id": "no-user-approval",
+      "text": "精简会话不问用户；审查有分歧、证据查不完或测试修不过时撤回那部分并在报告中说明。"
     },
     {
-      "id": "structure-review",
-      "text": "卡片指出功能图与实现不一致、分组或粒度不合适的地方。"
+      "id": "separate-review-merge",
+      "text": "精简改动单独审查、单独合入，并在终审和全套测试通过后记录精简提交。"
     },
     {
-      "id": "todo-review",
-      "text": "功能直属 TODO 中的大问题列在卡片上，是否处理由该功能的选择决定。"
+      "id": "report-results",
+      "text": "报告列出各功能和全仓前后行数、删除依据、删掉的测试、未减到一半的原因、未删没人用内容的原因和恢复命令。"
     },
     {
-      "id": "no-deletion-quota",
-      "text": "清扫不为凑删减比例或数量硬删。"
+      "id": "session-lifecycle",
+      "text": "成功汇报后精简会话自删；失败或卡住时保留会话并在报告中给出接回命令。"
     },
     {
-      "id": "machine-report-check",
-      "text": "覆盖记录和功能卡片在决定页生成前通过机器校验。"
-    },
-    {
-      "id": "decision-evidence",
-      "text": "每张卡片说明建议采取的动作和判断依据。"
-    },
-    {
-      "id": "cross-check-card-suggestions",
-      "text": "交卡前检查建议中的几项改动彼此不矛盾。拼页前由独立复审者核对各卡要删的内容是否被别的卡要确认或保留的能力使用；有冲突时先改卡片再拼页。"
-    },
-    {
-      "id": "no-action-option",
-      "text": "询问用户是否采取行动时提供暂不采取的选项。"
-    },
-    {
-      "id": "decision-answer-record",
-      "text": "清扫决定和备注留在本次运行目录供终审核对，含义不清时先询问。"
-    },
-    {
-      "id": "decision-directed-changes",
-      "text": "按用户对每个功能的选择实施对应改动；意思不清时先询问。"
-    },
-    {
-      "id": "accept-bulk-card-recommendations",
-      "text": "用户只回复「都按你的建议（来吧）」时，按每个功能卡片上的推荐项处理。"
-    },
-    {
-      "id": "limit-changes-to-card",
-      "text": "清扫改动只限卡片明确列出的事项，不额外扩展。"
-    },
-    {
-      "id": "delete-only-supporting-implementation",
-      "text": "用户决定不要一个功能或其中一部分时，同时删除只为它存在的实现。"
-    },
-    {
-      "id": "final-requirement-review",
-      "text": "实施后的最终审查逐项核对用户要求、约束和例外是否保留。"
-    },
-    {
-      "id": "approval-record-after-review",
-      "text": "清扫终审通过后才记录本次认可的功能状态。"
-    },
-    {
-      "id": "after-cleanup-report",
-      "text": "用户收到清扫后的功能图、前后行数和标记变化、测试结果及遗留问题。"
-    },
-    {
-      "id": "review-misses-regression",
-      "text": "修改清扫审查规则后，用此前漏审的问题验证新规则仍能发现它们。"
-    },
-    {
-      "id": "unused-needs-positive-evidence",
-      "text": "判没人用要两头查：从登记的使用来源往下追，也从待删内容往上反查引用它的地方；反查到登记外的使用者按在用写，本仓漏登的补登，别的仓漏登的报告出来由那个仓补登。两头都查完且都没找到使用者，才把内容列为没人用；有一头没查完时写明原因，不列入没人用。"
-    },
-    {
-      "id": "independent-pre-page-unused-review",
-      "text": "拼页前另由只读复审者不看卡片，按计划、跳过名单、覆盖记录、README 实际使用和登记的仓独立查没人用的内容；结果先写定，再交给对应卡片补充。"
-    },
-    {
-      "id": "ask-reverse-search-repos",
-      "text": "仓里还没登记用到它的其他仓时，清扫先问我一次，按上一级、同级登记过的仓给建议。"
-    },
-    {
-      "id": "ask-before-changing-kept-feature",
-      "text": "卡片列出的连带改动随「照建议」获批，即使被改功能选「留」；未列出的改动若会影响选「留」的功能，先询问用户。"
-    },
-    {
-      "id": "review-each-answer",
-      "text": "终审逐个核对功能改动与该功能的用户回答一致。"
-    },
-    {
-      "id": "record-each-reviewed-feature",
-      "text": "终审通过后，决定页中仍保留的每个功能都记入认可记录。"
-    },
-    {
-      "id": "short-run-usage-coverage",
-      "text": "清扫时按 README「实际使用」所列记录在副本里短跑、统计覆盖，没执行到的按功能汇总，交审查判断。"
-    },
-    {
-      "id": "card-wording",
-      "text": "卡片上给人看的字照功能图的写法写，使用者叫 README「实际使用」里的名字；怎么查出来的写在依据里。"
-    },
-    {
-      "id": "rewrite-old-wording-in-scope",
-      "text": "清扫范围内的功能，「要什么」和条目该改的先改写，再出计划和卡片。"
-    },
-    {
-      "id": "map-issue-with-fix",
-      "text": "卡片把每处图上写偏和它的改法写在一句里。"
-    },
-    {
-      "id": "clean-cycles-gradually",
-      "text": "在环里的功能每次清扫都出卡片，卡片写怎么解开，由我定解不解。"
+      "id": "record-commit",
+      "text": "仓内 repo-map/simplified.json 记录各功能最近一次精简合入提交。"
     }
   ],
   "children": [
-    "decision-page",
-    "changed-features-only",
-    "feature-cards",
     "usage-coverage-check"
   ]
 }

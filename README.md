@@ -13,7 +13,7 @@ Claude Code skill 集合，每目录一个 skill。
 | `xy-runs` | 文件去处、runs 布局与定期清理规则 |
 | `xy-handoff` | 会话大任务归属、拆分交接与后台会话收尾 |
 | `repository-care/xy-repo-map` | 从功能清单推导文件归属并生成离线功能树 |
-| `repository-care/xy-cleanup` | 定期按功能审批清扫 |
+| `repository-care/xy-cleanup` | 自动精简功能实现并按证据删除无人使用的内容 |
 
 ## 安装
 
@@ -90,21 +90,21 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 有功能图的仓库在 `repo-map/features/` 中为每个功能放一份 `<功能 id>.json`；有该目录时，AI 随代码改动维护功能图，不逐条审批。需要改图的任务把登记计划写进 spec 并作为验收；合入推送后运行 `repo_map.py render --repo <仓根绝对路径> --since <合入前主线提交> --out <输出目录>`；标准输出有改动时发布 `--as 当前`，向用户提供链接和改动清单，并指出与 spec 计划不一致之处；标准输出没有改动时不汇报图变化。格式、比较定义和命令见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
 
-发布功能图需要 `web-portal`。清扫收尾时，`repository-care/xy-cleanup` 将决定清单中已回答功能当时的提交写入 `repo-map/approved.json`，供下次按提交间的改动规划审查范围。
+看图只生成最新图：运行 `repo_map.py render --repo <仓根绝对路径> --since HEAD --out <输出目录>`，再运行 `publish --as 当前` 并提供链接。发布功能图需要 `web-portal`。精简记录写在仓内 `repo-map/simplified.json`，保存每个功能最近一次精简合入的提交号。
 
 ## 实际使用
 
-清扫判删时，按下面这些记录找某条规则、某段代码在实际使用中被用到、被触发或防住故障的证据：
+自动精简要删除某条规则或某段代码时，按下面这些记录找它在实际使用中被用到、被触发或防住故障的证据：
 
 | 记录 | 位置 | 看什么 |
 |---|---|---|
 | 会话记录 | `~/.claude/projects/*/*.jsonl` | 加载了哪些 skill，跑了哪些脚本和命令、报了什么错，用户纠正过什么 |
 | 长目标契约 | `$RUNS_ROOT/*/*/xy-goal/` | 原话、事项、验收结论和 `links.md` |
-| 运行目录 | `$RUNS_ROOT/*/*/` | 审查报告、决定页面的回答、交接说明、子代理日志 |
+| 运行目录 | `$RUNS_ROOT/*/*/` | 精简报告、交接说明、子代理日志 |
 | 记忆 | `~/.claude/projects/*/memory/*.md` | 用户的纠正和偏好；只当线索，要追到会话记录原文 |
 | 已装的入口 | `~/.claude/CLAUDE.md` 的引入、`~/.claude/settings.json` 的 hook、`~/.claude/skills/` 下的软链、`~/.config/systemd/user/runs-cleaner.*` | 哪些 skill 和脚本会被自动加载、触发或定时运行 |
 | 清理日志 | `journalctl --user -u runs-cleaner` | 定期清理实际删了什么、拦下了什么 |
-| 发布的页面 | `repository-care/xy-repo-map` 发布用的门户站点目录 | 功能图和决定页面的发布记录 |
+| 发布的页面 | `repository-care/xy-repo-map` 发布用的门户站点目录 | 功能图的发布记录 |
 | 提交历史 | 本仓及用到这些 skill 的仓库的 `git log` | 修过哪些故障、为什么加了某条规则 |
 
 运行目录满 30 天未改动会被定期清理（见 `xy-runs`），更早的证据只能在会话记录、记忆和提交历史里找。
@@ -141,7 +141,6 @@ done
 
 路径缺失或浏览器不可用时测试失败，不跳过。
 
-修改清扫卡片的问法后，按 `repository-care/xy-cleanup/review-misses.md` 对照。
 格式检查通过不代表判断正确；修改 `workflow-capabilities/xy-review` 的主审、剃刀规则后，按 `workflow-capabilities/xy-review/review-misses.md` 对照。
 
 分组目录或清理脚本路径变化后，部署时要重建个人技能软链、更新全局 `CLAUDE.md` 中的规则引入并重新安装用户级定时清理服务；只合并仓库提交不会更新这些仓外配置。
