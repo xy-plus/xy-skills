@@ -274,10 +274,13 @@ def _markdown_entry_errors(entries_by_file, before_counts, after_counts, base_ma
         for entry in entries:
             if before_text is None or entry["before"] not in before_text:
                 errors.append(f"rewritten.before 不是基点版 {path} 的原文")
-            if entry["after"] and (after_text is None or entry["after"] not in after_text):
-                errors.append(f"rewritten.after 不是 HEAD 版 {path} 的原文")
-            elif not entry["after"] and after_text is not None:
-                errors.append(f"rewritten.after 为空但 HEAD 中仍有文件：{path}")
+            if entry["after"]:
+                if after_text is None or entry["after"] not in after_text:
+                    errors.append(f"rewritten.after 不是 HEAD 版 {path} 的原文")
+            elif after_text is not None:
+                removed_text = entry["before"].strip()
+                if removed_text and removed_text in after_text:
+                    errors.append(f"rewritten.after 为空但这段在 HEAD 版 {path} 里还在")
     return errors
 
 

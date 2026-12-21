@@ -672,6 +672,46 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertEqual(complete.returncode, 1, complete.stdout + complete.stderr)
         self.assertIn("根功能未登记 used_by_repositories 时 removed 必须为空", complete.stdout)
 
+    def test_report_allows_empty_after_when_section_was_removed_from_existing_markdown(self):
+        markdown = self.repository / "alpha" / "guide.md"
+        before = "Deleted section.\n"
+        markdown.write_text(before, encoding="utf-8")
+        base = commit_repository(self.repository, "add markdown section")
+        markdown.write_text("Remaining section.\n", encoding="utf-8")
+        commit_repository(self.repository, "remove markdown section")
+        notes = self.report_notes(
+            rewritten=[
+                {"file": "alpha/guide.md", "before": before, "after": ""}
+            ],
+            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
+        )
+
+        result = self.run_report(base, notes)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_report_rejects_empty_after_when_section_remains_in_head_markdown(self):
+        markdown = self.repository / "alpha" / "guide.md"
+        before = "Deleted section.\n"
+        markdown.write_text(before, encoding="utf-8")
+        base = commit_repository(self.repository, "add markdown section")
+        markdown.write_text(before + "Remaining section.\n", encoding="utf-8")
+        commit_repository(self.repository, "keep markdown section")
+        notes = self.report_notes(
+            rewritten=[
+                {"file": "alpha/guide.md", "before": before, "after": ""}
+            ],
+            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
+        )
+
+        result = self.run_report(base, notes)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(
+            "rewritten.after 为空但这段在 HEAD 版 alpha/guide.md 里还在",
+            result.stdout + result.stderr,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
