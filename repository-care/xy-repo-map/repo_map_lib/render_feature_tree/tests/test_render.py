@@ -16,7 +16,7 @@ from map_fixture import (
     feature,
     make_repo,
     map_command_arguments,
-    root_feature as make_root_feature,
+    render_root_feature,
     run_git,
     run_map_command,
 )
@@ -32,12 +32,8 @@ class RenderTest(unittest.TestCase):
                 "branch/approved/main.py": "value = 2\n",
                 "branch/future/note.bin": "not source\n",
             },
-            make_root_feature(
-                "root",
-                "",
-                subrepositories=[],
-                external_dependencies=[],
-                children=[
+            render_root_feature(
+                [
                     feature("alpha", "alpha", children=[], items=[]),
                     feature(
                         "branch",
@@ -64,7 +60,6 @@ class RenderTest(unittest.TestCase):
                         items=[],
                     ),
                 ],
-                items=[],
             ),
         )
         self.output = self.repository.parent / "rendered"

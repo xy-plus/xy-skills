@@ -86,6 +86,17 @@ def empty_root_feature():
     )
 
 
+def render_root_feature(children):
+    return root_feature(
+        "root",
+        "",
+        children=children,
+        items=[],
+        subrepositories=[],
+        external_dependencies=[],
+    )
+
+
 def write_feature_map(repository, feature_tree):
     """把嵌套测试树写成每个功能一份文件。"""
     map_directory = Path(repository) / "repo-map"

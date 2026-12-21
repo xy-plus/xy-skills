@@ -15,6 +15,7 @@ from map_fixture import (
     commit_repository,
     feature,
     make_repo,
+    render_root_feature,
     root_feature as make_root_feature,
     run_map_command,
 )
@@ -155,16 +156,11 @@ def _make_changed_rendered_tree(test_case):
             "alpha/main.py": "value = 1\n",
             "beta/main.py": "value = 2\n",
         },
-        make_root_feature(
-            "root",
-            "",
-            subrepositories=[],
-            external_dependencies=[],
-            children=[
+        render_root_feature(
+            [
                 feature("alpha", "alpha", children=[], items=[]),
                 feature("beta", "beta", children=[], items=[]),
             ],
-            items=[],
         ),
     )
     since = _commit_browser_fixture(repository)
