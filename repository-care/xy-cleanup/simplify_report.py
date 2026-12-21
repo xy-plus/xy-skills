@@ -1,6 +1,7 @@
 """Validate simplification notes and print before-and-after line counts."""
 
 import ast
+from collections import Counter
 import difflib
 import json
 from pathlib import Path
@@ -271,16 +272,27 @@ def _markdown_entry_errors(entries_by_file, before_counts, after_counts, base_ma
             continue
         before_text = _read_path_text(before_counts.root, path) if path in base_markdown else None
         after_text = _read_path_text(after_counts.root, path) if path in head_markdown else None
+        deleted_lines = Counter(
+            line.strip()
+            for line in _changed_nonempty_markdown_lines(before_text or "", after_text or "")
+        )
         for entry in entries:
             if before_text is None or entry["before"] not in before_text:
                 errors.append(f"rewritten.before 不是基点版 {path} 的原文")
             if entry["after"]:
                 if after_text is None or entry["after"] not in after_text:
                     errors.append(f"rewritten.after 不是 HEAD 版 {path} 的原文")
-            elif after_text is not None:
-                removed_text = entry["before"].strip()
-                if removed_text and removed_text in after_text:
-                    errors.append(f"rewritten.after 为空但这段在 HEAD 版 {path} 里还在")
+            else:
+                before_lines = Counter(
+                    line.strip()
+                    for line in entry["before"].splitlines()
+                    if line.strip()
+                )
+                for line, count in before_lines.items():
+                    if deleted_lines[line] < count:
+                        errors.append(
+                            f"rewritten.after 为空但这段在 HEAD 版 {path} 里还留着：{line}"
+                        )
     return errors
 
 

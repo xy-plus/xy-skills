@@ -708,7 +708,31 @@ class SimplifyCommandTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(
-            "rewritten.after 为空但这段在 HEAD 版 alpha/guide.md 里还在",
+            "rewritten.after 为空但这段在 HEAD 版 alpha/guide.md 里还留着：Deleted section.",
+            result.stdout + result.stderr,
+        )
+
+    def test_report_rejects_empty_after_when_only_part_of_a_section_was_removed(self):
+        markdown = self.repository / "alpha" / "guide.md"
+        before = "Deleted section.\nLine retained in part.\n"
+        markdown.write_text(before, encoding="utf-8")
+        base = commit_repository(self.repository, "add markdown section")
+        markdown.write_text(
+            "Line retained in part.\nRemaining section.\n", encoding="utf-8"
+        )
+        commit_repository(self.repository, "remove part of markdown section")
+        notes = self.report_notes(
+            rewritten=[
+                {"file": "alpha/guide.md", "before": before, "after": ""}
+            ],
+            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
+        )
+
+        result = self.run_report(base, notes)
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(
+            "rewritten.after 为空但这段在 HEAD 版 alpha/guide.md 里还留着：Line retained in part.",
             result.stdout + result.stderr,
         )
 
