@@ -615,18 +615,6 @@ class AskCall:
     exit_code: int = 1
 
 
-def _start_decision_server(call):
-    page = render_decision_page(call.decisions)
-    call.server = DecisionHTTPServer(
-        call.socket_path, page, call.decisions, call.answers_path
-    )
-    call.serving_thread = threading.Thread(
-        target=call.server.serve_until_complete,
-        args=(call.services.stop_event,),
-    )
-    call.serving_thread.start()
-
-
 def _write_platform_output(call, result):
     call.services.stdout.write(result.stdout)
     call.services.stderr.write(result.stderr)
@@ -732,7 +720,17 @@ def run_ask(decisions, name, answers_path, services):
     )
     try:
         _unmount_previous_received_page(call)
-        _start_decision_server(call)
+        call.server = DecisionHTTPServer(
+            call.socket_path,
+            render_decision_page(call.decisions),
+            call.decisions,
+            call.answers_path,
+        )
+        call.serving_thread = threading.Thread(
+            target=call.server.serve_until_complete,
+            args=(services.stop_event,),
+        )
+        call.serving_thread.start()
         # The platform requests the page to verify the mount before mount returns.
         _mount_decision_page(call)
     except Exception as error:

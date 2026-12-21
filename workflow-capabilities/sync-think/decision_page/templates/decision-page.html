@@ -286,20 +286,21 @@ function showAnswerConflict() {
   feedback.hidden = false;
 }
 
-function showExpiredPage() {
+function lockDecisionControls() {
   for (const control of document.querySelectorAll(".item input, .item textarea")) {
     control.disabled = true;
   }
   submitButton.hidden = true;
+}
+
+function showExpiredPage() {
+  lockDecisionControls();
   feedback.textContent = "这页已经过期：决定页换过了，请重新打开决定页链接";
   feedback.hidden = false;
 }
 
 function lockSubmittedPage() {
-  for (const control of document.querySelectorAll(".item input, .item textarea")) {
-    control.disabled = true;
-  }
-  submitButton.hidden = true;
+  lockDecisionControls();
   document.querySelector("#status").textContent = "已收到。所有输入已锁定，可以关掉这个页面。";
   try {
     localStorage.removeItem(storageKey);
