@@ -72,6 +72,18 @@ class RepositoryCounts:
     files: dict
 
 
+@dataclass(frozen=True)
+class SelectionContext:
+    """Inputs shared by automatic candidate ordering and line selection."""
+
+    repository: Path
+    counts: RepositoryCounts
+    head: str
+    since: str
+    records: dict
+    now: float
+
+
 def parser():
     result = argparse.ArgumentParser(description="自动精简功能并检查精简报告")
     commands = result.add_subparsers(dest="command", required=True)
@@ -252,7 +264,13 @@ def _file_change_times(repository, paths):
     return changed_at
 
 
-def _candidate_features(repository, counts, head, since, records, now):
+def _candidate_features(context):
+    repository = context.repository
+    counts = context.counts
+    head = context.head
+    since = context.since
+    records = context.records
+    now = context.now
     changed_now = _feature_paths_for_changes(
         counts, _changed_paths(repository, since, head)
     )
@@ -364,24 +382,24 @@ def _select_partial_files(counts, feature_id, candidate_paths, remaining):
     return selected, used, remaining - used
 
 
-def _automatic_selection(repository, counts, head, since, records, now):
-    candidates = _candidate_features(repository, counts, head, since, records, now)
+def _automatic_selection(context):
+    candidates = _candidate_features(context)
     selected = []
     remaining = AUTO_LINE_LIMIT
     for feature_id, reason, candidate_paths in candidates:
         if (
             reason == "30 天没人管"
-            and _line_total(counts.own[feature_id]) > remaining
+            and _line_total(context.counts.own[feature_id]) > remaining
         ):
-            file_times = _file_change_times(repository, candidate_paths)
+            file_times = _file_change_times(context.repository, candidate_paths)
             candidate_paths = sorted(
                 candidate_paths,
                 key=lambda path: (file_times.get(path, 0), path),
             )
-        paths, lines, next_remaining = _select_partial_files(
-            counts, feature_id, candidate_paths, remaining
+        paths, _selected_lines, next_remaining = _select_partial_files(
+            context.counts, feature_id, candidate_paths, remaining
         )
-        if not paths and _line_total(counts.own[feature_id]) != 0:
+        if not paths and _line_total(context.counts.own[feature_id]) != 0:
             continue
         selected.append((feature_id, reason, paths))
         remaining = next_remaining
@@ -458,6 +476,56 @@ def _manual_batches(counts, picked):
     return batches
 
 
+def _select_start_features(context, features):
+    if context.since is not None:
+        return _automatic_selection(context), f"自动（since {context.since}）"
+    if not features or ("全部" in features and features != ["全部"]):
+        raise ArgumentError("--features 使用 全部 时不能再列功能 id")
+    return (
+        _manual_candidates(context.counts, features, context.records, context.now),
+        "手动",
+    )
+
+
+def _print_selected_features(counts, picked):
+    prompt_rows = []
+    for feature_id, reason, paths in picked:
+        lines = sum(_line_total(counts.counts[path]) for path in paths)
+        partial = len(paths) < len(counts.files[feature_id])
+        if partial:
+            print(f"{feature_id}\t{lines}\t{reason}\t部分文件：{', '.join(paths)}")
+            prompt_rows.append((feature_id, reason, paths))
+        else:
+            print(f"{feature_id}\t{lines}\t{reason}")
+            prompt_rows.append((feature_id, reason, None))
+    return prompt_rows
+
+
+def _launch_start(root, counts, picked, mode, since):
+    if not picked:
+        print("没有到期功能；不启动精简会话")
+        return 0
+    name = f"精简 {primary_checkout_name(root)}"
+    try:
+        names = active_session_names()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise ValueError(f"无法检查现有会话：{error}") from error
+    if name in names:
+        print(f"会话名字已存在：{name}；不启动精简会话")
+        return 0
+
+    prompt_rows = _print_selected_features(counts, picked)
+    batch_rows = _manual_batches(counts, picked) if since is None else None
+    if since is None:
+        print(f"共 {len(batch_rows)} 批；每批分别审查、合入，全部完成后统一记录和汇报。")
+    result = subprocess.run(
+        ["claude", "--bg", "-n", name, _prompt(root, prompt_rows, mode, batch_rows)],
+        cwd=primary_checkout_path(root),
+        check=False,
+    )
+    return 1 if result.returncode else 0
+
+
 def start(repository, *, since=None, features=None, now=None):
     root = require_repository_root(repository)
     if (since is None) == (features is None):
@@ -477,48 +545,9 @@ def start(repository, *, since=None, features=None, now=None):
     counts = _load_counts(root)
     now = time.time() if now is None else now
     records = _read_simplified(root, head)
-    if since is not None:
-        picked = _automatic_selection(root, counts, head, since, records, now)
-        mode = f"自动（since {since}）"
-    else:
-        if not features or ("全部" in features and features != ["全部"]):
-            raise ArgumentError("--features 使用 全部 时不能再列功能 id")
-        picked = _manual_candidates(counts, features, records, now)
-        mode = "手动"
-    if not picked:
-        print("没有到期功能；不启动精简会话")
-        return 0
-
-    name = f"精简 {primary_checkout_name(root)}"
-    try:
-        names = active_session_names()
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise ValueError(f"无法检查现有会话：{error}") from error
-    if name in names:
-        print(f"会话名字已存在：{name}；不启动精简会话")
-        return 0
-
-    prompt_rows = []
-    for feature_id, reason, paths in picked:
-        lines = sum(_line_total(counts.counts[path]) for path in paths)
-        partial = paths is not None and len(paths) < len(counts.files[feature_id])
-        if partial:
-            print(f"{feature_id}\t{lines}\t{reason}\t部分文件：{', '.join(paths)}")
-            prompt_rows.append((feature_id, reason, paths))
-        else:
-            print(f"{feature_id}\t{lines}\t{reason}")
-            prompt_rows.append((feature_id, reason, None))
-    batch_rows = _manual_batches(counts, picked) if since is None else None
-    if since is None:
-        print(f"共 {len(batch_rows)} 批；每批分别审查、合入，全部完成后统一记录和汇报。")
-    result = subprocess.run(
-        ["claude", "--bg", "-n", name, _prompt(root, prompt_rows, mode, batch_rows)],
-        cwd=primary_checkout_path(root),
-        check=False,
-    )
-    if result.returncode:
-        return 1
-    return 0
+    context = SelectionContext(root, counts, head, since, records, now)
+    picked, mode = _select_start_features(context, features)
+    return _launch_start(root, counts, picked, mode, since)
 
 
 def _read_json(path, label):
@@ -531,47 +560,60 @@ def _read_json(path, label):
         raise ValueError(f"无法读取 {label}：{error}") from error
 
 
+def _note_entry_errors(label, entry, keys):
+    if not isinstance(entry, dict):
+        return [f"{label} 必须是对象"], None
+    errors = []
+    errors.extend(f"{label} 缺少字段 {key}" for key in sorted(keys - entry.keys()))
+    errors.extend(f"{label} 有多余字段 {key}" for key in sorted(entry.keys() - keys))
+    if keys - entry.keys() or entry.keys() - keys:
+        return errors, None
+    values_valid = True
+    for key in keys:
+        value = entry[key]
+        if not isinstance(value, str) or (key != "after" and not value.strip()):
+            errors.append(f"{label}.{key} 必须是非空字符串")
+            values_valid = False
+    if not values_valid:
+        return errors, None
+    return errors, tuple(entry[key] for key in sorted(keys))
+
+
+def _notes_field_errors(field, entries, keys):
+    if not isinstance(entries, list):
+        return [f"notes.{field} 必须是数组"]
+    errors = []
+    seen = set()
+    for index, entry in enumerate(entries):
+        entry_errors, identity = _note_entry_errors(
+            f"notes.{field}[{index}]", entry, keys
+        )
+        errors.extend(entry_errors)
+        if identity is not None:
+            if identity in seen:
+                errors.append(f"notes.{field}[{index}] 与前一项重复")
+            seen.add(identity)
+    return errors
+
+
 def _notes_errors(notes):
     expected = {"removed", "tests_removed", "rewritten", "not_reduced"}
-    errors = []
-    if not isinstance(notes, dict):
-        return ["notes 必须是对象"]
-    errors.extend(f"notes 缺少字段 {key}" for key in sorted(expected - notes.keys()))
-    errors.extend(f"notes 有多余字段 {key}" for key in sorted(notes.keys() - expected))
-    if errors:
-        return errors
     schemas = {
         "removed": {"what", "down", "up"},
         "tests_removed": {"test", "why"},
         "rewritten": {"file", "before", "after"},
         "not_reduced": {"feature", "why"},
     }
+    if not isinstance(notes, dict):
+        return ["notes 必须是对象"]
+    errors = [
+        *(f"notes 缺少字段 {key}" for key in sorted(expected - notes.keys())),
+        *(f"notes 有多余字段 {key}" for key in sorted(notes.keys() - expected)),
+    ]
+    if errors:
+        return errors
     for field, keys in schemas.items():
-        entries = notes[field]
-        if not isinstance(entries, list):
-            errors.append(f"notes.{field} 必须是数组")
-            continue
-        seen = set()
-        for index, entry in enumerate(entries):
-            label = f"notes.{field}[{index}]"
-            if not isinstance(entry, dict):
-                errors.append(f"{label} 必须是对象")
-                continue
-            errors.extend(f"{label} 缺少字段 {key}" for key in sorted(keys - entry.keys()))
-            errors.extend(f"{label} 有多余字段 {key}" for key in sorted(entry.keys() - keys))
-            if keys - entry.keys() or entry.keys() - keys:
-                continue
-            values_valid = True
-            for key in keys:
-                value = entry[key]
-                if not isinstance(value, str) or (key != "after" and not value.strip()):
-                    errors.append(f"{label}.{key} 必须是非空字符串")
-                    values_valid = False
-            if values_valid:
-                identity = tuple(entry[key] for key in sorted(keys))
-                if identity in seen:
-                    errors.append(f"{label} 与前一项重复")
-                seen.add(identity)
+        errors.extend(_notes_field_errors(field, notes[field], keys))
     return errors
 
 
@@ -697,21 +739,23 @@ def _changed_nonempty_markdown_lines(before, after):
     return changed
 
 
-def _rewritten_markdown_errors(notes, before_counts, after_counts, selected, base, head):
-    errors = []
-    base_markdown = {
+def _selected_markdown_paths(counts, selected):
+    return {
         path
-        for path, feature_id in before_counts.owners.items()
-        if feature_id in selected and before_counts.categories.get(path) == "docs"
+        for path, feature_id in counts.owners.items()
+        if feature_id in selected and counts.categories.get(path) == "docs"
     }
-    head_markdown = {
-        path
-        for path, feature_id in after_counts.owners.items()
-        if feature_id in selected and after_counts.categories.get(path) == "docs"
-    }
+
+
+def _markdown_notes_by_file(notes):
     entries_by_file = {}
     for entry in notes["rewritten"]:
         entries_by_file.setdefault(entry["file"], []).append(entry)
+    return entries_by_file
+
+
+def _markdown_entry_errors(entries_by_file, before_counts, after_counts, base_markdown, head_markdown):
+    errors = []
     for path, entries in entries_by_file.items():
         if path not in base_markdown | head_markdown:
             errors.append(f"rewritten.file 不属于所选功能的直属 Markdown 文件：{path}")
@@ -725,6 +769,11 @@ def _rewritten_markdown_errors(notes, before_counts, after_counts, selected, bas
                 errors.append(f"rewritten.after 不是 HEAD 版 {path} 的原文")
             elif not entry["after"] and after_text is not None:
                 errors.append(f"rewritten.after 为空但 HEAD 中仍有文件：{path}")
+    return errors
+
+
+def _markdown_changed_line_errors(entries_by_file, before_counts, after_counts, base_markdown, head_markdown):
+    errors = []
     for path in sorted(base_markdown | head_markdown):
         before_text = _read_path_text(before_counts.root, path) if path in base_markdown else ""
         after_text = _read_path_text(after_counts.root, path) if path in head_markdown else ""
@@ -741,6 +790,21 @@ def _rewritten_markdown_errors(notes, before_counts, after_counts, selected, bas
         for line in dict.fromkeys(missing_lines):
             if line not in acknowledged:
                 errors.append(f"Markdown 改动未写入 rewritten.before：{path}: {line}")
+    return errors
+
+
+def _rewritten_markdown_errors(notes, before_counts, after_counts, selected):
+    base_markdown = _selected_markdown_paths(before_counts, selected)
+    head_markdown = _selected_markdown_paths(after_counts, selected)
+    entries_by_file = _markdown_notes_by_file(notes)
+    errors = _markdown_entry_errors(
+        entries_by_file, before_counts, after_counts, base_markdown, head_markdown
+    )
+    errors.extend(
+        _markdown_changed_line_errors(
+            entries_by_file, before_counts, after_counts, base_markdown, head_markdown
+        )
+    )
     return errors
 
 
@@ -790,6 +854,48 @@ def _report_output(before_counts, after_counts, selected, notes):
     return "\n".join(output)
 
 
+def _removed_registration_errors(base_snapshot, head_snapshot, notes):
+    removed_features, removed_items = removed_registrations(
+        base_snapshot["features"], head_snapshot["features"]
+    )
+    required = set(removed_features) | {
+        f"{feature_id}:{item_id}" for feature_id, item_id in removed_items
+    }
+    documented = _notes_identity_set(notes, "removed", "what")
+    return [f"功能图删减未说明：{removed}" for removed in sorted(required - documented)]
+
+
+def _removed_test_errors(repository, base, head, notes):
+    documented = _notes_identity_set(notes, "tests_removed", "test")
+    return [
+        f"删掉的测试未说明：{test_name}"
+        for test_name in _removed_tests(repository, base, head)
+        if test_name not in documented
+    ]
+
+
+def _not_reduced_errors(before_counts, after_counts, selected, notes):
+    documented = _notes_identity_set(notes, "not_reduced", "feature")
+    errors = []
+    for feature_id in selected:
+        before = before_counts.own.get(
+            feature_id, {name: 0 for name in ("code", "tests", "docs", "comments")}
+        )
+        after = after_counts.own.get(
+            feature_id, {name: 0 for name in ("code", "tests", "docs", "comments")}
+        )
+        if _line_total(after) > _line_total(before) / 2 and feature_id not in documented:
+            errors.append(f"功能 {feature_id} 减量不到一半，缺少 not_reduced 说明")
+    return errors
+
+
+def _unregistered_removal_errors(head_snapshot, notes):
+    root_feature = head_snapshot["features"][head_snapshot["root"]]
+    if "used_by_repositories" not in root_feature and notes["removed"]:
+        return ["根功能未登记 used_by_repositories 时 removed 必须为空"]
+    return []
+
+
 def report(repository, base, features, notes_path):
     root = require_repository_root(repository)
     head = _head(root)
@@ -806,17 +912,8 @@ def report(repository, base, features, notes_path):
     base_snapshot = _snapshot(root, base)
     head_snapshot = _snapshot(root)
     selected = _selected_feature_ids(features, base_snapshot, head_snapshot)
-    removed_features, removed_items = removed_registrations(
-        base_snapshot["features"], head_snapshot["features"]
-    )
-    removed_required = set(removed_features) | {
-        f"{feature_id}:{item_id}" for feature_id, item_id in removed_items
-    }
-    for removed in sorted(removed_required - _notes_identity_set(notes, "removed", "what")):
-        errors.append(f"功能图删减未说明：{removed}")
-    for test_name in _removed_tests(root, base, head):
-        if test_name not in _notes_identity_set(notes, "tests_removed", "test"):
-            errors.append(f"删掉的测试未说明：{test_name}")
+    errors.extend(_removed_registration_errors(base_snapshot, head_snapshot, notes))
+    errors.extend(_removed_test_errors(root, base, head, notes))
 
     current_root = _count_report_state(root)
     temp_root = Path(tempfile.mkdtemp(prefix="xy-simplify-report-"))
@@ -825,17 +922,9 @@ def report(repository, base, features, notes_path):
         baseline_root = _worktree_at(root, base, temp_root)
         before_counts = _count_report_state(baseline_root)
         after_counts = current_root
-        for feature_id in selected:
-            before = before_counts.own.get(feature_id, {name: 0 for name in ("code", "tests", "docs", "comments")})
-            after = after_counts.own.get(feature_id, {name: 0 for name in ("code", "tests", "docs", "comments")})
-            if _line_total(after) > _line_total(before) / 2 and feature_id not in _notes_identity_set(notes, "not_reduced", "feature"):
-                errors.append(f"功能 {feature_id} 减量不到一半，缺少 not_reduced 说明")
-        errors.extend(
-            _rewritten_markdown_errors(notes, before_counts, after_counts, selected, base, head)
-        )
-        root_feature = head_snapshot["features"][head_snapshot["root"]]
-        if "used_by_repositories" not in root_feature and notes["removed"]:
-            errors.append("根功能未登记 used_by_repositories 时 removed 必须为空")
+        errors.extend(_not_reduced_errors(before_counts, after_counts, selected, notes))
+        errors.extend(_rewritten_markdown_errors(notes, before_counts, after_counts, selected))
+        errors.extend(_unregistered_removal_errors(head_snapshot, notes))
     finally:
         if baseline_root is not None:
             run_git(root, "worktree", "remove", "--force", str(baseline_root), check=False)

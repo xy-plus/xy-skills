@@ -66,17 +66,25 @@ class CheckUsageCoverageTest(unittest.TestCase):
             "unmeasured": [],
         }
 
-    def run_checker(self, coverage=None, raw=None, arguments=()):
-        if raw is not None:
-            self.coverage_path.write_text(raw, encoding="utf-8")
-        else:
-            self.coverage_path.write_text(
-                json.dumps(
-                    self.valid_coverage() if coverage is None else coverage,
-                    ensure_ascii=False,
-                ),
-                encoding="utf-8",
-            )
+    def run_checker(
+        self,
+        coverage=None,
+        raw=None,
+        arguments=(),
+        feature_arguments=("--features", "全部"),
+        write_coverage=True,
+    ):
+        if write_coverage:
+            if raw is not None:
+                self.coverage_path.write_text(raw, encoding="utf-8")
+            else:
+                self.coverage_path.write_text(
+                    json.dumps(
+                        self.valid_coverage() if coverage is None else coverage,
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
         return subprocess.run(
             [
                 "python3",
@@ -84,8 +92,7 @@ class CheckUsageCoverageTest(unittest.TestCase):
                 str(COMMAND),
                 "--repo",
                 str(self.repository),
-                "--features",
-                "全部",
+                *feature_arguments,
                 "--usage-coverage",
                 str(self.coverage_path),
                 *arguments,
@@ -264,22 +271,7 @@ class CheckUsageCoverageTest(unittest.TestCase):
         self.assertEqual(missing_arguments.returncode, 2)
 
         self.coverage_path.unlink(missing_ok=True)
-        result = subprocess.run(
-            [
-                "python3",
-                "-B",
-                str(COMMAND),
-                "--repo",
-                str(self.repository),
-                "--features",
-                "全部",
-                "--usage-coverage",
-                str(self.coverage_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = self.run_checker(write_coverage=False)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
     def test_bad_json_and_duplicate_keys_exit_two(self):
@@ -289,23 +281,8 @@ class CheckUsageCoverageTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
     def test_old_scope_and_review_arguments_exit_two(self):
-        result = subprocess.run(
-            [
-                "python3",
-                "-B",
-                str(COMMAND),
-                "--repo",
-                str(self.repository),
-                "--scope",
-                "全部",
-                "--review",
-                "全部",
-                "--usage-coverage",
-                str(self.coverage_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        result = self.run_checker(
+            feature_arguments=("--scope", "全部", "--review", "全部")
         )
 
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

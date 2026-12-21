@@ -261,7 +261,7 @@ class SimplifyCommandTest(unittest.TestCase):
         files.update({f"f{index}/main.py": "value = 0\n" for index in range(7)})
         repository = make_repo(self, files, feature_tree)
         configure_git_repository(repository)
-        initial = self.commit_at(repository, "initial", 50)
+        self.commit_at(repository, "initial", 50)
 
         (repository / "f4" / "main.py").write_text("value = 4\n", encoding="utf-8")
         (repository / "f5" / "main.py").write_text("value = 5\n", encoding="utf-8")
