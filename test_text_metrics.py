@@ -1,11 +1,6 @@
-from pathlib import Path
-import sys
 import unittest
 
-
-REPOSITORY_ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(REPOSITORY_ROOT))
-from text_metrics import count_non_whitespace_characters  # noqa: E402
+from text_metrics import count_non_whitespace_characters
 
 
 class TextMetricsTest(unittest.TestCase):
