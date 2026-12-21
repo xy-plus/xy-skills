@@ -5,18 +5,22 @@ Run with:
     python3 decision_page.py ask --decisions <decisions.json> --name <site-name> \
         --answers <new-answers.json>
 
-The decisions file uses this exact shape (details and compare may be null):
+The decisions file uses this exact shape:
 
     {"title": "...", "intro": ["..."], "groups": [{"title": "...",
      "notes": ["..."], "items": [{"id": "...", "title": "...",
      "lines": ["..."], "options": ["..."], "recommended": "...",
-     "details": null, "compare": null}]}],
+     "details": {"title": "...", "lines": ["..."]},
+     "compare": [{"lines": "...", "before": "...", "after": "..."}]}]}],
      "footnotes": [{"title": "...", "lines": ["..."]}]}
+
+Each item's `details` and `compare` may be null. A non-null `compare` is a
+non-empty array; its `after` string may be empty to show a deleted passage.
 
 The answer file is written as:
 
-    {"title": "the same decision title", "answers":
-     {"item-id": {"option": "...", "note": "..."}}}
+    {"title": "the same decision title", "answers": {"item-id":
+     {"option": "the selected option", "note": "the user's note"}}}
 """
 
 import argparse
