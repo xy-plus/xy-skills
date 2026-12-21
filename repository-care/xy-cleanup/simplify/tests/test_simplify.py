@@ -46,6 +46,21 @@ print("backgrounded · fake-id · " + sys.argv[sys.argv.index("-n") + 1])
 """
 
 
+def make_owner_repository(test_case, files, feature_ids):
+    feature_tree = root_feature(
+        "root",
+        "",
+        children=[
+            feature(feature_id, feature_id, children=[], items=[])
+            for feature_id in feature_ids
+        ],
+        items=[],
+        subrepositories=[],
+        external_dependencies=[],
+    )
+    return make_repo(test_case, files, feature_tree)
+
+
 class SimplifyCommandTest(unittest.TestCase):
     def setUp(self):
         self.repository = make_cleanup_repo(self)
@@ -73,6 +88,31 @@ class SimplifyCommandTest(unittest.TestCase):
             text=True,
             check=False,
             env=environment,
+        )
+
+    def report_notes(self, *, removed=None, tests_removed=None, rewritten=None, not_reduced=None):
+        return {
+            "removed": [] if removed is None else removed,
+            "tests_removed": [] if tests_removed is None else tests_removed,
+            "rewritten": [] if rewritten is None else rewritten,
+            "not_reduced": [] if not_reduced is None else not_reduced,
+        }
+
+    def run_report(self, base, notes):
+        notes_path = self.repository / "notes.json"
+        notes_path.write_text(
+            json.dumps(notes, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        return self.run_command(
+            "report",
+            "--repo",
+            str(self.repository),
+            "--base",
+            base,
+            "--features",
+            "alpha",
+            "--notes",
+            str(notes_path),
         )
 
     def add_changed_file(self, relative, content, message):
@@ -229,25 +269,14 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertNotIn("alpha/other.py", call["args"][3])
 
     def test_automatic_start_leaves_oversized_file_for_later_when_budget_is_used(self):
-        feature_tree = root_feature(
-            "root",
-            "",
-            children=[
-                feature("alpha", "alpha", children=[], items=[]),
-                feature("beta", "beta", children=[], items=[]),
-            ],
-            items=[],
-            subrepositories=[],
-            external_dependencies=[],
-        )
-        repository = make_repo(
+        repository = make_owner_repository(
             self,
             {
                 "README.md": "Demo.\n",
                 "alpha/main.py": "value = 0\n",
                 "beta/main.py": "value = 0\n",
             },
-            feature_tree,
+            ["alpha", "beta"],
         )
         configure_git_repository(repository)
         since = self.commit_at(repository, "initial", 50)
@@ -271,22 +300,14 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertNotIn("beta", call["args"][3])
 
     def test_idle_partial_feature_chooses_its_oldest_files_first(self):
-        feature_tree = root_feature(
-            "root",
-            "",
-            children=[feature("alpha", "alpha", children=[], items=[])],
-            items=[],
-            subrepositories=[],
-            external_dependencies=[],
-        )
-        repository = make_repo(
+        repository = make_owner_repository(
             self,
             {
                 "README.md": "Demo.\n",
                 "alpha/z_old.py": "value = 1\n" * 2500,
                 "alpha/a_new.py": "value = 2\n" * 2500,
             },
-            feature_tree,
+            ["alpha"],
         )
         configure_git_repository(repository)
         self.commit_at(repository, "add old alpha files", 50)
@@ -504,33 +525,12 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertFalse(self.call_path.exists())
 
     def test_report_mentions_unregistered_root_when_nothing_is_removed(self):
-        notes_path = self.repository / "notes.json"
-        notes_path.write_text(
-            json.dumps(
-                {
-                    "removed": [],
-                    "tests_removed": [],
-                    "rewritten": [],
-                    "not_reduced": [
-                        {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
-                    ],
-                },
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
+        notes = self.report_notes(
+            not_reduced=[
+                {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
+            ]
         )
-
-        result = self.run_command(
-            "report",
-            "--repo",
-            str(self.repository),
-            "--base",
-            self.base,
-            "--features",
-            "alpha",
-            "--notes",
-            str(notes_path),
-        )
+        result = self.run_report(self.base, notes)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(
@@ -538,35 +538,15 @@ class SimplifyCommandTest(unittest.TestCase):
         )
 
     def test_report_rejects_test_entries_that_were_not_removed(self):
-        notes_path = self.repository / "notes.json"
-        notes_path.write_text(
-            json.dumps(
-                {
-                    "removed": [],
-                    "tests_removed": [
-                        {"test": "alpha/test_alpha.py::test_still_here", "why": "不再需要。"}
-                    ],
-                    "rewritten": [],
-                    "not_reduced": [
-                        {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
-                    ],
-                },
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
+        notes = self.report_notes(
+            tests_removed=[
+                {"test": "alpha/test_alpha.py::test_still_here", "why": "不再需要。"}
+            ],
+            not_reduced=[
+                {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
+            ],
         )
-
-        result = self.run_command(
-            "report",
-            "--repo",
-            str(self.repository),
-            "--base",
-            self.base,
-            "--features",
-            "alpha",
-            "--notes",
-            str(notes_path),
-        )
+        result = self.run_report(self.base, notes)
 
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("notes.tests_removed 多列了未删除的测试", result.stdout)
@@ -609,38 +589,16 @@ class SimplifyCommandTest(unittest.TestCase):
             encoding="utf-8",
         )
         commit_repository(self.repository, "rename and remove test")
-        notes_path = self.repository / "notes.json"
-        notes_path.write_text(
-            json.dumps(
+        notes = self.report_notes(
+            tests_removed=[
                 {
-                    "removed": [],
-                    "tests_removed": [
-                        {
-                            "test": "alpha/test_before.py::AlphaTests.test_removed",
-                            "why": "该测试的行为已删除。",
-                        }
-                    ],
-                    "rewritten": [],
-                    "not_reduced": [
-                        {"feature": "alpha", "why": "保留的测试仍需覆盖。"}
-                    ],
-                },
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
+                    "test": "alpha/test_before.py::AlphaTests.test_removed",
+                    "why": "该测试的行为已删除。",
+                }
+            ],
+            not_reduced=[{"feature": "alpha", "why": "保留的测试仍需覆盖。"}],
         )
-
-        result = self.run_command(
-            "report",
-            "--repo",
-            str(self.repository),
-            "--base",
-            base,
-            "--features",
-            "alpha",
-            "--notes",
-            str(notes_path),
-        )
+        result = self.run_report(base, notes)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(
@@ -671,14 +629,7 @@ class SimplifyCommandTest(unittest.TestCase):
         write_feature_map(self.repository, tree)
         commit_repository(self.repository, "simplify alpha")
 
-        notes_path = self.repository / "notes.json"
-        notes_path.write_text(json.dumps({
-            "removed": [], "tests_removed": [], "rewritten": [], "not_reduced": []
-        }), encoding="utf-8")
-        missing = self.run_command(
-            "report", "--repo", str(self.repository), "--base", self.base,
-            "--features", "alpha", "--notes", str(notes_path),
-        )
+        missing = self.run_report(self.base, self.report_notes())
         self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
         self.assertIn("test_alpha.py::test_removed", missing.stdout)
         self.assertIn("tests.rs::removed_rust_test", missing.stdout)
@@ -686,33 +637,38 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("guide.md", missing.stdout)
         self.assertIn("not_reduced", missing.stdout)
 
-        complete_notes = {
-            "removed": [{"what": "alpha:core", "usage_trace": "README 来源和 uses 未发现使用。", "reverse_search": "本仓和登记仓反查未发现使用。"}],
-            "tests_removed": [
+        complete_notes = self.report_notes(
+            removed=[
+                {
+                    "what": "alpha:core",
+                    "usage_trace": "README 来源和 uses 未发现使用。",
+                    "reverse_search": "本仓和登记仓反查未发现使用。",
+                }
+            ],
+            tests_removed=[
                 {"test": "alpha/test_alpha.py::test_removed", "why": "重复的通过用例。"},
                 {"test": "alpha/tests.rs::removed_rust_test", "why": "重复的通过用例。"},
             ],
-            "rewritten": [{"file": "alpha/guide.md", "before": "Old rule text.", "after": "New rule text."}],
-            "not_reduced": [{"feature": "alpha", "why": "这个功能只有一段简单实现，已没有可安全合并的结构。"}],
-        }
+            rewritten=[
+                {
+                    "file": "alpha/guide.md",
+                    "before": "Old rule text.",
+                    "after": "New rule text.",
+                }
+            ],
+            not_reduced=[
+                {"feature": "alpha", "why": "这个功能只有一段简单实现，已没有可安全合并的结构。"}
+            ],
+        )
         broken_notes = json.loads(json.dumps(complete_notes, ensure_ascii=False))
         broken_notes["rewritten"][0]["before"] = "Different source text."
         broken_notes["rewritten"][0]["after"] = "Different new text."
-        notes_path.write_text(json.dumps(broken_notes, ensure_ascii=False), encoding="utf-8")
-        bad_comparison = self.run_command(
-            "report", "--repo", str(self.repository), "--base", self.base,
-            "--features", "alpha", "--notes", str(notes_path),
-        )
+        bad_comparison = self.run_report(self.base, broken_notes)
         self.assertEqual(bad_comparison.returncode, 1, bad_comparison.stdout + bad_comparison.stderr)
         self.assertIn("不是基点版", bad_comparison.stdout)
         self.assertIn("Markdown 改动未写入", bad_comparison.stdout)
 
-        notes_path.write_text(json.dumps(complete_notes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-        complete = self.run_command(
-            "report", "--repo", str(self.repository), "--base", self.base,
-            "--features", "alpha", "--notes", str(notes_path),
-        )
+        complete = self.run_report(self.base, complete_notes)
         self.assertEqual(complete.returncode, 1, complete.stdout + complete.stderr)
         self.assertIn("根功能未登记 used_by_repositories 时 removed 必须为空", complete.stdout)
 
