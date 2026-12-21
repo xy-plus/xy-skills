@@ -205,6 +205,41 @@ def _feature_changes(old_snapshot, current_snapshot, feature_id):
     return changes
 
 
+def _registered_changes(old_snapshot, current_snapshot, changes):
+    for feature_id in current_snapshot["order"]:
+        if feature_id not in old_snapshot["features"]:
+            changes[feature_id].append("新增功能")
+        else:
+            changes[feature_id].extend(
+                _feature_changes(old_snapshot, current_snapshot, feature_id)
+            )
+
+
+def _deleted_changes(old_snapshot, current_snapshot, changes):
+    for deleted_id in old_snapshot["order"]:
+        if deleted_id in current_snapshot["features"]:
+            continue
+        parent = old_snapshot["features"][deleted_id].get("parent")
+        while parent is not None and parent not in current_snapshot["features"]:
+            parent = old_snapshot["features"][parent].get("parent")
+        target = parent if parent is not None else current_snapshot["root"]
+        changes[target].append(
+            f"删除子功能 {_feature_name(old_snapshot, deleted_id)}"
+        )
+
+
+def _skip_changes(old_skip, current_skip, current_snapshot, changes):
+    if old_skip == current_skip:
+        return
+    root_id = current_snapshot["root"]
+    added = sorted(current_skip - old_skip)
+    removed = sorted(old_skip - current_skip)
+    if added:
+        changes[root_id].append(f"新增跳过路径：{'、'.join(added)}")
+    if removed:
+        changes[root_id].append(f"删除跳过路径：{'、'.join(removed)}")
+
+
 def compare_feature_map(repository, requested_commit, data):
     """Attach the single, shared registration comparison to render data."""
     commit = resolve_commit(repository, requested_commit)
@@ -217,33 +252,9 @@ def compare_feature_map(repository, requested_commit, data):
         old_skip = set()
 
     changes = {feature_id: [] for feature_id in data["features"]}
-    for feature_id in current_snapshot["order"]:
-        if feature_id not in old_snapshot["features"]:
-            changes[feature_id].append("新增功能")
-        else:
-            changes[feature_id].extend(
-                _feature_changes(old_snapshot, current_snapshot, feature_id)
-            )
-
-    for deleted_id in old_snapshot["order"]:
-        if deleted_id in current_snapshot["features"]:
-            continue
-        parent = old_snapshot["features"][deleted_id].get("parent")
-        while parent is not None and parent not in current_snapshot["features"]:
-            parent = old_snapshot["features"][parent].get("parent")
-        target = parent if parent is not None else current_snapshot["root"]
-        changes[target].append(
-            f"删除子功能 {_feature_name(old_snapshot, deleted_id)}"
-        )
-
-    if old_skip != current_skip:
-        root_id = current_snapshot["root"]
-        added = sorted(current_skip - old_skip)
-        removed = sorted(old_skip - current_skip)
-        if added:
-            changes[root_id].append(f"新增跳过路径：{'、'.join(added)}")
-        if removed:
-            changes[root_id].append(f"删除跳过路径：{'、'.join(removed)}")
+    _registered_changes(old_snapshot, current_snapshot, changes)
+    _deleted_changes(old_snapshot, current_snapshot, changes)
+    _skip_changes(old_skip, current_skip, current_snapshot, changes)
 
     data["comparison"] = {"since": commit}
     for feature_id, feature in data["features"].items():

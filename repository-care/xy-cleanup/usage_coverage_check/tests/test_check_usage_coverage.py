@@ -13,7 +13,7 @@ REPOSITORY_CARE = ROOT / "repository-care"
 XY_CLEANUP_DIRECTORY = REPOSITORY_CARE / "xy-cleanup"
 sys.path.insert(0, str(REPOSITORY_CARE / "tests"))
 
-from map_fixture import make_cleanup_repo  # noqa: E402
+from map_fixture import configure_git_repository, make_cleanup_repo  # noqa: E402
 
 
 COMMAND = XY_CLEANUP_DIRECTORY / "usage_coverage_check" / "check_usage_coverage.py"
@@ -22,20 +22,10 @@ COMMAND = XY_CLEANUP_DIRECTORY / "usage_coverage_check" / "check_usage_coverage.
 class CheckUsageCoverageTest(unittest.TestCase):
     def setUp(self):
         self.repository = make_cleanup_repo(self)
-        subprocess.run(
-            ["git", "-C", str(self.repository), "config", "user.name", "Test"],
-            check=True,
-        )
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(self.repository),
-                "config",
-                "user.email",
-                "test@example.com",
-            ],
-            check=True,
+        configure_git_repository(
+            self.repository,
+            username="Test",
+            email="test@example.com",
         )
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)

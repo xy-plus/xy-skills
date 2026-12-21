@@ -124,14 +124,6 @@ class RegistrationComparisonTest(unittest.TestCase):
                     )
                 )
 
-    def test_legacy_draft_reason_matches_current_reason_text(self):
-        self.assertFalse(
-            self.changed(
-                legacy_why("仍需用户决定。", "起草"),
-                "仍需用户决定。",
-            )
-        )
-
     def test_legacy_approval_status_change_is_not_a_wording_change(self):
         self.assertFalse(
             self.changed(

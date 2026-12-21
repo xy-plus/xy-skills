@@ -114,6 +114,29 @@ def run_git(repository, *arguments):
     return run_repository_git(repository, *arguments, check=True).stdout.strip()
 
 
+def configure_git_repository(
+    repository,
+    *,
+    username="Test",
+    email="test@example.invalid",
+):
+    run_git(repository, "config", "user.name", username)
+    run_git(repository, "config", "user.email", email)
+
+
+def commit_repository(
+    repository,
+    message,
+    *,
+    username="Test",
+    email="test@example.invalid",
+):
+    configure_git_repository(repository, username=username, email=email)
+    run_git(repository, "add", "-A")
+    run_git(repository, "commit", "-qm", message)
+    return run_git(repository, "rev-parse", "HEAD")
+
+
 def initialize_git_repository(repository, username, email):
     run_git(repository, "init", "--quiet")
     run_git(repository, "config", "user.name", username)

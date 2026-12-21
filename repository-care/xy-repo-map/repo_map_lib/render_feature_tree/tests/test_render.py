@@ -12,10 +12,12 @@ REPOSITORY_ROOT = next(
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 from map_fixture import (
     build_map,
+    commit_repository,
     feature,
     make_repo,
     map_command_arguments,
     root_feature as make_root_feature,
+    run_git,
     run_map_command,
 )
 
@@ -66,25 +68,11 @@ class RenderTest(unittest.TestCase):
             ),
         )
         self.output = self.repository.parent / "rendered"
-        subprocess.run(
-            ["git", "-C", str(self.repository), "config", "user.name", "Test"],
-            check=True,
-        )
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(self.repository),
-                "config",
-                "user.email",
-                "test@example.com",
-            ],
-            check=True,
-        )
-        subprocess.run(["git", "-C", str(self.repository), "add", "-A"], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.repository), "commit", "-qm", "初始图"],
-            check=True,
+        commit_repository(
+            self.repository,
+            "初始图",
+            username="Test",
+            email="test@example.com",
         )
 
     def test_render_requires_a_comparison_commit(self):
@@ -138,17 +126,7 @@ class RenderTest(unittest.TestCase):
             json.dumps(historical, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
-        subprocess.run(["git", "-C", str(self.repository), "add", "-A"], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.repository), "commit", "-qm", "旧状态格式"],
-            check=True,
-        )
-        since = subprocess.run(
-            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        since = commit_repository(self.repository, "旧状态格式")
         current = dict(original)
         current["items"] = [{"id": "result", "text": "用户能得到结果。"}]
         feature_path.write_text(
@@ -166,12 +144,7 @@ class RenderTest(unittest.TestCase):
         )
 
     def test_render_describes_wording_changes_in_shared_output(self):
-        since = subprocess.run(
-            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        since = run_git(self.repository, "rev-parse", "HEAD")
         feature_path = self.repository / "repo-map" / "features" / "alpha.json"
         feature_document = json.loads(feature_path.read_text(encoding="utf-8"))
         feature_document["title"] = "Alpha 更新"

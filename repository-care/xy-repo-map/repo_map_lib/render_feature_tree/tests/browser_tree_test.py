@@ -1,6 +1,5 @@
 import json
 import os
-import subprocess
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -13,6 +12,7 @@ REPOSITORY_ROOT = next(
 )
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
 from map_fixture import (
+    commit_repository,
     feature,
     make_repo,
     root_feature as make_root_feature,
@@ -28,29 +28,6 @@ def _row_for_title(test_case, page, title):
     ]
     test_case.assertEqual(len(matches), 1, title)
     return matches[0]
-
-
-def _commit_fixture(repository):
-    subprocess.run(
-        ["git", "-C", str(repository), "config", "user.name", "Browser Test"],
-        check=True,
-    )
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repository),
-            "config",
-            "user.email",
-            "browser@example.test",
-        ],
-        check=True,
-    )
-    subprocess.run(["git", "-C", str(repository), "add", "-A"], check=True)
-    subprocess.run(
-        ["git", "-C", str(repository), "commit", "-qm", "初始功能图"],
-        check=True,
-    )
 
 
 def _make_rendered_tree(test_case):
@@ -115,7 +92,12 @@ def _make_rendered_tree(test_case):
         '["group/future/note.py"]\n',
         encoding="utf-8",
     )
-    _commit_fixture(repository)
+    commit_repository(
+        repository,
+        "初始功能图",
+        username="Browser Test",
+        email="browser@example.test",
+    )
     output = repository.parent / "rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
@@ -154,7 +136,12 @@ def _make_cycle_rendered_tree(test_case):
             items=[],
         ),
     )
-    _commit_fixture(repository)
+    commit_repository(
+        repository,
+        "初始功能图",
+        username="Browser Test",
+        email="browser@example.test",
+    )
     output = repository.parent / "cycle-rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
@@ -181,13 +168,12 @@ def _make_changed_rendered_tree(test_case):
             items=[],
         ),
     )
-    _commit_fixture(repository)
-    since = subprocess.run(
-        ["git", "-C", str(repository), "rev-parse", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+    since = commit_repository(
+        repository,
+        "初始功能图",
+        username="Browser Test",
+        email="browser@example.test",
+    )
     alpha_path = repository / "repo-map" / "features" / "alpha.json"
     alpha = json.loads(alpha_path.read_text(encoding="utf-8"))
     alpha["title"] = "Alpha 改名"
@@ -236,7 +222,12 @@ def _make_greedy_layout_rendered_tree(test_case):
             external_dependencies=[],
         ),
     )
-    _commit_fixture(repository)
+    commit_repository(
+        repository,
+        "初始功能图",
+        username="Browser Test",
+        email="browser@example.test",
+    )
     output = repository.parent / "rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
