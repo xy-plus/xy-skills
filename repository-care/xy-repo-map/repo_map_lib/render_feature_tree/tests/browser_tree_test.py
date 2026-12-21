@@ -30,6 +30,15 @@ def _row_for_title(test_case, page, title):
     return matches[0]
 
 
+def _commit_browser_fixture(repository):
+    return commit_repository(
+        repository,
+        "初始功能图",
+        username="Browser Test",
+        email="browser@example.test",
+    )
+
+
 def _make_rendered_tree(test_case):
     external_name = "external-" + "x" * 51
     payload = '</script><img src=x onerror="alert(1)">'
@@ -92,12 +101,7 @@ def _make_rendered_tree(test_case):
         '["group/future/note.py"]\n',
         encoding="utf-8",
     )
-    commit_repository(
-        repository,
-        "初始功能图",
-        username="Browser Test",
-        email="browser@example.test",
-    )
+    _commit_browser_fixture(repository)
     output = repository.parent / "rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
@@ -136,12 +140,7 @@ def _make_cycle_rendered_tree(test_case):
             items=[],
         ),
     )
-    commit_repository(
-        repository,
-        "初始功能图",
-        username="Browser Test",
-        email="browser@example.test",
-    )
+    _commit_browser_fixture(repository)
     output = repository.parent / "cycle-rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
@@ -168,12 +167,7 @@ def _make_changed_rendered_tree(test_case):
             items=[],
         ),
     )
-    since = commit_repository(
-        repository,
-        "初始功能图",
-        username="Browser Test",
-        email="browser@example.test",
-    )
+    since = _commit_browser_fixture(repository)
     alpha_path = repository / "repo-map" / "features" / "alpha.json"
     alpha = json.loads(alpha_path.read_text(encoding="utf-8"))
     alpha["title"] = "Alpha 改名"
@@ -222,12 +216,7 @@ def _make_greedy_layout_rendered_tree(test_case):
             external_dependencies=[],
         ),
     )
-    commit_repository(
-        repository,
-        "初始功能图",
-        username="Browser Test",
-        email="browser@example.test",
-    )
+    _commit_browser_fixture(repository)
     output = repository.parent / "rendered"
     rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
