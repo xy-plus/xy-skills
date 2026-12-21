@@ -8,15 +8,22 @@ import sys
 
 XY_CLEANUP_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(XY_CLEANUP_DIRECTORY))
-from cleanup_imports import setup_cleanup_imports  # noqa: E402
-
-setup_cleanup_imports(__file__, ())
-from approvals import plan_data  # noqa: E402
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+REPOSITORY_CARE = REPOSITORY_ROOT / "repository-care"
+sys.path.insert(0, str(REPOSITORY_ROOT))
+sys.path.insert(0, str(REPOSITORY_CARE))
+sys.path.insert(0, str(REPOSITORY_CARE / "xy-repo-map"))
 from cli_errors import report_cli_argument_error, report_cli_input_error  # noqa: E402
 from json_validation import object_without_duplicate_keys  # noqa: E402
-from repo_map_lib.git_repository import ArgumentError, tracked_paths  # noqa: E402
+from repo_map_lib.assign_files.ownership import assign_files  # noqa: E402
+from repo_map_lib.git_repository import (  # noqa: E402
+    ArgumentError,
+    require_repository_root,
+    tracked_paths,
+)
 from repo_map_lib.map_data import file_category_with_skip  # noqa: E402
 from repo_map_lib.skip_paths.skip_paths import read_skip_paths  # noqa: E402
+from repo_map_lib.validate_feature_list.features import load_features  # noqa: E402
 
 
 MARKDOWN_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)")
@@ -27,9 +34,8 @@ def parser():
     result = argparse.ArgumentParser(description="校验实际使用短跑覆盖记录")
     result.add_argument("--repo", required=True, help="仓根的绝对路径")
     result.add_argument(
-        "--scope", required=True, nargs="+", help="功能 id 列表，或单独写 全部"
+        "--features", required=True, nargs="+", help="功能 id 列表，或单独写 全部"
     )
-    result.add_argument("--review", required=True, choices=("变过的", "全部"))
     result.add_argument(
         "--usage-coverage", required=True, help="usage-coverage.json 路径"
     )
@@ -550,6 +556,32 @@ def _validate_usage_coverage(coverage, data, repository, feature_ids, tracked_fi
     return problems
 
 
+def _requested_features(repository, requested):
+    repository = require_repository_root(repository)
+    paths = tracked_paths(repository)
+    features, order, errors = load_features(repository, paths)
+    if errors:
+        raise ValueError("\n".join(errors))
+    if "全部" in requested and requested != ["全部"]:
+        raise ArgumentError("--features 使用 全部 时不能再列功能 id")
+    if requested != ["全部"] and len(requested) != len(set(requested)):
+        raise ArgumentError("--features 不能重复列出功能 id")
+    selected = order if requested == ["全部"] else requested
+    unknown = [feature_id for feature_id in selected if feature_id not in features]
+    if unknown:
+        raise ArgumentError("--features 中有未知功能 id：" + ", ".join(unknown))
+    owners = assign_files(features, order, paths)
+    data = {
+        "features": {
+            feature_id: {
+                "files": [path for path in paths if owners[path] == feature_id]
+            }
+            for feature_id in order
+        }
+    }
+    return data, selected, repository, paths
+
+
 def main(argv):
     options = parser().parse_args(argv)
     coverage_path = Path(options.usage_coverage)
@@ -566,18 +598,15 @@ def main(argv):
         return 2
 
     try:
-        data, _values, _records, planned, _approval_commits, _head = plan_data(
-            options.repo,
-            options.scope,
-            options.review,
+        data, feature_ids, repository, paths = _requested_features(
+            options.repo, options.features
         )
-        feature_ids = [feature_id for feature_id, _reason in planned]
         problems = _validate_usage_coverage(
             coverage,
             data,
-            options.repo,
+            repository,
             feature_ids,
-            tracked_paths(options.repo),
+            paths,
         )
     except ArgumentError as error:
         return report_cli_argument_error(error)

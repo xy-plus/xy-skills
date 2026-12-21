@@ -84,9 +84,7 @@ class CheckUsageCoverageTest(unittest.TestCase):
                 str(COMMAND),
                 "--repo",
                 str(self.repository),
-                "--scope",
-                "全部",
-                "--review",
+                "--features",
                 "全部",
                 "--usage-coverage",
                 str(self.coverage_path),
@@ -273,9 +271,7 @@ class CheckUsageCoverageTest(unittest.TestCase):
                 str(COMMAND),
                 "--repo",
                 str(self.repository),
-                "--scope",
-                "全部",
-                "--review",
+                "--features",
                 "全部",
                 "--usage-coverage",
                 str(self.coverage_path),
@@ -291,6 +287,28 @@ class CheckUsageCoverageTest(unittest.TestCase):
             with self.subTest(raw=raw):
                 result = self.run_checker(raw=raw)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_old_scope_and_review_arguments_exit_two(self):
+        result = subprocess.run(
+            [
+                "python3",
+                "-B",
+                str(COMMAND),
+                "--repo",
+                str(self.repository),
+                "--scope",
+                "全部",
+                "--review",
+                "全部",
+                "--usage-coverage",
+                str(self.coverage_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
