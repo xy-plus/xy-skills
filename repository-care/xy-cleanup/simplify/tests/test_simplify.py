@@ -149,6 +149,34 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("alpha", call["args"][3])
         self.assertIn("alpha\t", result.stdout)
 
+    def test_manual_named_feature_bypasses_cooldown_but_all_skips_it(self):
+        marker = self.repository / "repo-map" / "marker"
+        marker.write_text("recent\n", encoding="utf-8")
+        recent = self.commit_at(self.repository, "recent alpha record", 3)
+        marker.write_text("stale\n", encoding="utf-8")
+        stale = self.commit_at(self.repository, "stale beta record", 8)
+        (self.repository / "repo-map" / "simplified.json").write_text(
+            json.dumps({"alpha": recent, "beta": stale}) + "\n",
+            encoding="utf-8",
+        )
+        commit_repository(self.repository, "write simplification records")
+
+        named = self.run_command(
+            "start", "--repo", str(self.repository), "--features", "alpha"
+        )
+        self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
+        self.assertIn("alpha\t", named.stdout)
+        self.assertIn("点名", named.stdout)
+
+        self.call_path.unlink()
+        all_features = self.run_command(
+            "start", "--repo", str(self.repository), "--features", "全部"
+        )
+        self.assertEqual(all_features.returncode, 0, all_features.stdout + all_features.stderr)
+        self.assertNotIn("alpha\t", all_features.stdout)
+        self.assertIn("beta\t", all_features.stdout)
+        self.assertIn("全部", all_features.stdout)
+
     def test_start_from_linked_worktree_uses_primary_name_and_directory(self):
         linked = Path(self.temporary.name) / "linked-checkout"
         subprocess.run(
