@@ -58,7 +58,7 @@ python3 -m pip install --user ruff==0.12.12
 }
 ```
 
-重启会话后创建该根目录；按 [xy-goal README](workflow-capabilities/xy-goal/README.md) 将 `UserPromptSubmit` 与 `PostToolUse`（matcher `AskUserQuestion`）两个 hook 合并到全局 settings.json。hook 和命令都用 `--root "$RUNS_ROOT"`，不另设根目录。之后原话和选择题回答会自动记录，开契约时领取之前的消息。
+重启会话后先创建该根目录，再按 [xy-goal README](workflow-capabilities/xy-goal/README.md) 的安装步骤，将 `UserPromptSubmit` 与 `PostToolUse`（matcher `AskUserQuestion`）两个 hook 合并到全局 settings.json。hook 和命令都用 `--root "$RUNS_ROOT"`，不另设根目录。配置后，用户原话和选择题回答会自动记录，开契约时领取之前的消息。
 
 ```bash
 mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT}"
@@ -88,13 +88,15 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 ## 仓库功能清单
 
-功能图格式、维护、比较和发布流程见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
+功能图格式见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)；合入后的出图和汇报见 [`xy-workflow/SKILL.md`](xy-workflow/SKILL.md) 第 4 步。
 
 看图只生成最新图：运行 `repo_map.py render --repo <仓根绝对路径> --since HEAD --out <输出目录>`，再运行 `publish --as 当前` 并提供链接。发布功能图需要 `web-portal`。
 
 精简命令、精简记录和 notes.json 说明格式见 [`repository-care/xy-cleanup/SKILL.md`](repository-care/xy-cleanup/SKILL.md)。
 
 ## 实际使用
+
+自动精简要删除某条规则或某段代码时，按下面这些记录找它在实际使用中被用到、被触发或防住故障的证据：
 
 | 记录 | 位置 | 看什么 |
 |---|---|---|
@@ -141,6 +143,6 @@ done
 
 路径缺失或浏览器不可用时测试失败，不跳过。
 
-修改 `workflow-capabilities/xy-review` 的主审或剃刀规则后，按 `workflow-capabilities/xy-review/review-misses.md` 跑三个案例。
+格式检查通过不代表判断正确；修改 `workflow-capabilities/xy-review` 的主审、剃刀规则后，按 `workflow-capabilities/xy-review/review-misses.md` 对照。
 
 分组目录或清理脚本路径变化后，部署时要重建个人技能软链、更新全局 `CLAUDE.md` 中的规则引入并重新安装用户级定时清理服务；只合并仓库提交不会更新这些仓外配置。
