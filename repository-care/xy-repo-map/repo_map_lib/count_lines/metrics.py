@@ -7,7 +7,7 @@ import tokenize
 
 from ..constants import CODE_SUFFIXES
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from text_metrics import count_non_whitespace_characters
 
 

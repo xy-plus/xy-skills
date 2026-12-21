@@ -19,7 +19,7 @@ from playwright.sync_api import sync_playwright
 ROOT = next(
     parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
 )
-DECISION_PAGE_DIRECTORY = ROOT / "repository-care" / "xy-cleanup" / "decision_page"
+DECISION_PAGE_DIRECTORY = ROOT / "workflow-capabilities" / "sync-think" / "decision_page"
 sys.path.insert(0, str(DECISION_PAGE_DIRECTORY))
 
 import decision_page  # noqa: E402

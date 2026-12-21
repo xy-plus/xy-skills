@@ -3,8 +3,8 @@ import sys
 import unittest
 
 
-REPOSITORY_CARE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPOSITORY_CARE))
+REPOSITORY_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(REPOSITORY_ROOT))
 from text_metrics import count_non_whitespace_characters  # noqa: E402
 
 

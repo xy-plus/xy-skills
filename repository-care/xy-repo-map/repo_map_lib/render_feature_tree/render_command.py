@@ -1,7 +1,7 @@
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from json_for_html import json_for_html  # noqa: E402
 from ..git_repository import ArgumentError
 from .feature_changes import add_empty_comparison, compare_feature_map

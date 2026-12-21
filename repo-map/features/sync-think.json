@@ -20,7 +20,13 @@
     {
       "id": "offer-no-action",
       "text": "询问是否或能否做某事时，提供先不做的选项，建议不默认选择做。"
+    },
+    {
+      "id": "use-decision-page-for-many",
+      "text": "一次要定很多条时用决定页。"
     }
   ],
-  "children": []
+  "children": [
+    "decision-page"
+  ]
 }

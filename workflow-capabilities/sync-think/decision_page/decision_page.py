@@ -1,3 +1,24 @@
+"""Serve a decision page and save one complete answer.
+
+Run with:
+
+    python3 decision_page.py ask --decisions <decisions.json> --name <site-name> \
+        --answers <new-answers.json>
+
+The decisions file uses this exact shape (details and compare may be null):
+
+    {"title": "...", "intro": ["..."], "groups": [{"title": "...",
+     "notes": ["..."], "items": [{"id": "...", "title": "...",
+     "lines": ["..."], "options": ["..."], "recommended": "...",
+     "details": null, "compare": null}]}],
+     "footnotes": [{"title": "...", "lines": ["..."]}]}
+
+The answer file is written as:
+
+    {"title": "the same decision title", "answers":
+     {"item-id": {"option": "...", "note": "..."}}}
+"""
+
 import argparse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler

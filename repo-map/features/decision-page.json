@@ -1,9 +1,9 @@
 {
   "id": "decision-page",
   "title": "用网页问要我定的事",
-  "what": "清扫里要我定的事放在一个网页上，每条有自己的选项和一个可以自己写的框，我点完提交就行；没提交的选择和填写存在浏览器里，在浏览器能存时，刷新或重开页面能恢复。拒绝含重复键的 JSON。改写文档的提议逐段对照显示原文和改写。",
+  "what": "一次要我定很多事时放在一个网页上。",
   "why": "一次要答几十条，来回反馈很麻烦。",
-  "directory": "repository-care/xy-cleanup/decision_page",
+  "directory": "workflow-capabilities/sync-think/decision_page",
   "items": [
     {
       "id": "collect-decisions",
