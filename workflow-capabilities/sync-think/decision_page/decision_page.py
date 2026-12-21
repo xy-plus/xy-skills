@@ -152,15 +152,13 @@ def _decision_shape_error(value):
 def _parse_compare_line_range(value):
     if not isinstance(value, str):
         return None
-    path, separator, numbers = value.rpartition(":")
-    if not separator or not path.strip():
+    match = re.fullmatch(r"(.+):([0-9]+)-([0-9]+)", value, re.DOTALL)
+    if match is None:
         return None
-    parts = numbers.split("-")
-    if len(parts) != 2 or any(
-        not part.isascii() or not part.isdecimal() for part in parts
-    ):
+    path, start, end = match.groups()
+    if not path.strip():
         return None
-    start_line, end_line = (int(part) for part in parts)
+    start_line, end_line = int(start), int(end)
     if start_line < 1 or end_line < start_line:
         return None
     return path, start_line, end_line
@@ -197,42 +195,6 @@ def _validate_compare(item_label, compare):
         previous_end = end_line
 
 
-def _validate_details(item_label, details):
-    if details is not None and not details["lines"]:
-        raise ValueError(f"{item_label}.details.lines 必须是非空字符串数组")
-
-
-def _validate_decision_item(item, item_label, item_ids):
-    item_id = item["id"]
-    if item_id in item_ids:
-        raise ValueError(f"{item_label}.id 重复：{item_id}")
-    item_ids.add(item_id)
-    options = item["options"]
-    if len(options) < 2:
-        raise ValueError(f"{item_label}.options 至少需要两个选项")
-    if len(set(options)) != len(options):
-        raise ValueError(f"{item_label}.options 不能重复")
-    if item["recommended"] not in options:
-        raise ValueError(f"{item_label}.recommended 必须是 options 中的选项")
-    _validate_compare(item_label, item["compare"])
-    _validate_details(item_label, item["details"])
-
-
-def _validate_decision_groups(groups):
-    item_ids = set()
-    for group_index, group in enumerate(groups):
-        group_label = f"groups[{group_index}]"
-        items = group["items"]
-        if not items:
-            raise ValueError(f"{group_label}.items 必须至少包含一条")
-        for item_index, item in enumerate(items):
-            _validate_decision_item(
-                item,
-                f"{group_label}.items[{item_index}]",
-                item_ids,
-            )
-
-
 def validate_decisions(value):
     """Validate the fixed shape, then check decision-only constraints."""
     shape_error = _decision_shape_error(value)
@@ -241,7 +203,27 @@ def validate_decisions(value):
     groups = value["groups"]
     if not groups:
         raise ValueError("groups 必须至少包含一组")
-    _validate_decision_groups(groups)
+    item_ids = set()
+    for group_index, group in enumerate(groups):
+        group_label = f"groups[{group_index}]"
+        if not group["items"]:
+            raise ValueError(f"{group_label}.items 必须至少包含一条")
+        for item_index, item in enumerate(group["items"]):
+            item_label = f"{group_label}.items[{item_index}]"
+            item_id = item["id"]
+            options = item["options"]
+            if item_id in item_ids:
+                raise ValueError(f"{item_label}.id 重复：{item_id}")
+            item_ids.add(item_id)
+            if len(options) < 2:
+                raise ValueError(f"{item_label}.options 至少需要两个选项")
+            if len(set(options)) != len(options):
+                raise ValueError(f"{item_label}.options 不能重复")
+            if item["recommended"] not in options:
+                raise ValueError(f"{item_label}.recommended 必须是 options 中的选项")
+            _validate_compare(item_label, item["compare"])
+            if item["details"] is not None and not item["details"]["lines"]:
+                raise ValueError(f"{item_label}.details.lines 必须是非空字符串数组")
     return value
 
 
@@ -294,11 +276,6 @@ def _comparison_data(compare):
     }
 
 
-def render_decision_page(decisions):
-    """Read the decision-page template and embed safe data for one call."""
-    return _render_decision_page(decisions)
-
-
 def render_received_page(decisions, answers, call_id):
     """Render the submitted choices as a locked static page."""
     if not isinstance(call_id, str) or not call_id:
@@ -307,6 +284,11 @@ def render_received_page(decisions, answers, call_id):
     return _render_decision_page(
         decisions, answers=checked_answers, call_id=call_id
     )
+
+
+def render_decision_page(decisions):
+    """Read the decision-page template and embed safe data for one call."""
+    return _render_decision_page(decisions)
 
 
 def _render_decision_page(decisions, answers=None, call_id=None):
@@ -461,8 +443,11 @@ class DecisionRequestHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"error": "找不到页面"})
             return
         body = self.server.page.encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self._send_body(200, "text/html; charset=utf-8", body)
+
+    def _send_body(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Connection", "close")
         self.end_headers()
@@ -485,7 +470,11 @@ class DecisionRequestHandler(BaseHTTPRequestHandler):
         answers = self._read_valid_answers()
         if answers is None:
             return
-        if self._respond_to_duplicate_submission(answers):
+        if self.server.submitted_answers is not None:
+            if answers == self.server.submitted_answers:
+                self._send_json(200, {"received": True})
+            else:
+                self._send_json(409, {"error": "已经收到不同的回答"})
             return
 
         document = {"title": self.server.decisions["title"], "answers": answers}
@@ -539,24 +528,9 @@ class DecisionRequestHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": str(error)})
             return None
 
-    def _respond_to_duplicate_submission(self, answers):
-        if self.server.submitted_answers is not None:
-            if answers == self.server.submitted_answers:
-                self._send_json(200, {"received": True})
-            else:
-                self._send_json(409, {"error": "已经收到不同的回答"})
-            return True
-        return False
-
     def _send_json(self, status, value):
         body = json.dumps(value, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self._write_body(body)
-        self.close_connection = True
+        self._send_body(status, "application/json; charset=utf-8", body)
 
 
 def make_parser():

@@ -1,7 +1,6 @@
 """Test the decision-page command and its request handling."""
 
 from contextlib import contextmanager, nullcontext
-import copy
 import http.client
 import io
 import json
@@ -52,15 +51,25 @@ def valid_decisions():
     }
 
 
-def decisions_with_large_page():
+_MISSING = object()
+
+
+def decision_at(path, value=_MISSING):
     decisions = valid_decisions()
-    decisions["intro"] = ["x" * (2 * 1024 * 1024)]
+    parent = decisions
+    for key in path[:-1]:
+        parent = parent[key]
+    if value is _MISSING:
+        del parent[path[-1]]
+    else:
+        parent[path[-1]] = value
     return decisions
 
 
 @contextmanager
 def large_page_request(directory, answers):
-    decisions = decisions_with_large_page()
+    decisions = valid_decisions()
+    decisions["intro"] = ["x" * (2 * 1024 * 1024)]
     with patch.object(decision_page, "IDLE_TIMEOUT_SECONDS", 0.5):
         with decision_receiver(directory, decisions, answers) as (socket_path, _):
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -308,28 +317,28 @@ def submit_ask_answer(test_case, call, socket_path, answers, expected_commands):
     test_case.assertEqual([entry[2] for entry in call["calls"]], expected_commands)
 
 
-def prepare_static_site(directory, page_content):
+def static_site_ask_fixture(directory, page_content):
+    portal_script = directory / "portal.py"
+    decisions = directory / "decisions.json"
+    answers = directory / "answers.json"
+    decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
     published = directory / "published" / "decision-test-old"
     published.mkdir(parents=True)
     (published / "index.html").write_text(page_content, encoding="utf-8")
     site = directory / "sites" / "decision-test"
     site.parent.mkdir()
     site.symlink_to(published, target_is_directory=True)
-    return site
-
-
-def static_site_ask_fixture(directory, page_content):
-    portal_script = directory / "portal.py"
-    decisions = directory / "decisions.json"
-    answers = directory / "answers.json"
-    decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
-    site = prepare_static_site(directory, page_content)
     return portal_script, decisions, answers, site
 
 
 @contextmanager
-def background_decision_page(decisions, answers, call_log):
-    child_code = """
+def mounted_background_decision_page(test_case):
+    with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
+        decisions = Path(temporary) / "decisions.json"
+        answers = Path(temporary) / "answers.json"
+        call_log = Path(temporary) / "calls.json"
+        decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+        child_code = """
 import json
 import subprocess
 import sys
@@ -352,82 +361,46 @@ arguments = ["ask", "--decisions", sys.argv[2], "--name", sys.argv[3],
              "--answers", sys.argv[4]]
 raise SystemExit(decision_page.main(arguments, run, sys.stdout, sys.stderr))
 """
-    process = subprocess.Popen(
-        [
-            "python3",
-            "-B",
-            "-c",
-            child_code,
-            str(DECISION_PAGE_DIRECTORY),
-            str(decisions),
-            "decision-test",
-            str(answers),
-            str(call_log),
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        deadline = time.monotonic() + 5
-        calls = []
-        while time.monotonic() < deadline:
-            if call_log.exists():
-                calls = json.loads(call_log.read_text(encoding="utf-8"))
-                if calls:
+        process = subprocess.Popen(
+            [
+                "python3",
+                "-B",
+                "-c",
+                child_code,
+                str(DECISION_PAGE_DIRECTORY),
+                str(decisions),
+                "decision-test",
+                str(answers),
+                str(call_log),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            calls = []
+            while time.monotonic() < deadline:
+                if call_log.exists():
+                    calls = json.loads(call_log.read_text(encoding="utf-8"))
+                    if calls:
+                        break
+                if process.poll() is not None:
                     break
-            if process.poll() is not None:
-                break
-            time.sleep(0.02)
-        yield process, calls
-    finally:
-        if process.poll() is None:
-            process.send_signal(signal.SIGTERM)
-            try:
-                process.communicate(timeout=12)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate(timeout=5)
-
-
-@contextmanager
-def temporary_background_decision_page():
-    with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-        decisions = Path(temporary) / "decisions.json"
-        answers = Path(temporary) / "answers.json"
-        call_log = Path(temporary) / "calls.json"
-        decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
-        with background_decision_page(decisions, answers, call_log) as (
-            process,
-            calls,
-        ):
-            yield decisions, answers, call_log, process, calls
-
-
-@contextmanager
-def mounted_background_decision_page(test_case):
-    with temporary_background_decision_page() as (
-        _decisions,
-        answers,
-        call_log,
-        process,
-        calls,
-    ):
-        test_case.assertTrue(calls, "mount was not attempted")
-        yield answers, call_log, process, calls[0][5]
+                time.sleep(0.02)
+            test_case.assertTrue(calls, "mount was not attempted")
+            yield answers, call_log, process, calls[0][5]
+        finally:
+            if process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.communicate(timeout=12)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate(timeout=5)
 
 
 class DecisionPageCommandTest(unittest.TestCase):
-    def test_decisions_use_the_shared_json_shape_checker(self):
-        with patch.object(
-            decision_page,
-            "check_value",
-            wraps=decision_page.check_value,
-        ) as shared_check:
-            decision_page.validate_decisions(valid_decisions())
-
-        self.assertTrue(shared_check.called)
-
     def test_decision_list_with_duplicate_json_key_exits_two(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
             decisions = Path(temporary) / "decisions.json"
@@ -449,40 +422,31 @@ class DecisionPageCommandTest(unittest.TestCase):
         self.assertIn("重复键：title", stderr)
 
     def test_decision_schema_errors_name_the_invalid_location(self):
-        extra_top_level = valid_decisions()
-        extra_top_level["legacy"] = True
-        extra_group_field = valid_decisions()
-        extra_group_field["groups"][0]["legacy"] = True
-        empty_group = valid_decisions()
-        empty_group["groups"][0]["items"] = []
-        extra_item_field = valid_decisions()
-        extra_item_field["groups"][0]["items"][0]["legacy"] = True
-        duplicate_id = valid_decisions()
-        duplicate_id["groups"].append(copy.deepcopy(duplicate_id["groups"][0]))
-        too_few_options = valid_decisions()
-        too_few_options["groups"][0]["items"][0]["options"] = ["Keep"]
-        duplicate_options = valid_decisions()
-        duplicate_options["groups"][0]["items"][0]["options"] = ["Keep", "Keep"]
-        invalid_recommendation = valid_decisions()
-        invalid_recommendation["groups"][0]["items"][0]["recommended"] = "Maybe"
         cases = [
-            (extra_top_level, "legacy"),
+            (decision_at(("legacy",), True), "legacy"),
+            (decision_at(("title",)), "title"),
+            (decision_at(("groups", 0, "legacy"), True), "groups[0]"),
+            (decision_at(("groups", 0, "items"), []), "groups[0].items"),
             (
-                {
-                    key: value
-                    for key, value in valid_decisions().items()
-                    if key != "title"
-                },
-                "title",
+                decision_at(("groups", 0, "items", 0, "legacy"), True),
+                "groups[0].items[0]",
             ),
-            (extra_group_field, "groups[0]"),
-            (empty_group, "groups[0].items"),
-            (extra_item_field, "groups[0].items[0]"),
-            (duplicate_id, "A1"),
-            (too_few_options, "options"),
-            (duplicate_options, "options"),
-            (invalid_recommendation, "recommended"),
-            ({**valid_decisions(), "groups": []}, "groups"),
+            (decision_at(("groups",), valid_decisions()["groups"] * 2), "A1"),
+            (
+                decision_at(("groups", 0, "items", 0, "options"), ["Keep"]),
+                "options",
+            ),
+            (
+                decision_at(
+                    ("groups", 0, "items", 0, "options"), ["Keep", "Keep"]
+                ),
+                "options",
+            ),
+            (
+                decision_at(("groups", 0, "items", 0, "recommended"), "Maybe"),
+                "recommended",
+            ),
+            (decision_at(("groups",), []), "groups"),
         ]
 
         for decisions_data, expected in cases:

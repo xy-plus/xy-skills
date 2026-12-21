@@ -1,6 +1,5 @@
 """Validate the decision document shape and comparison ranges."""
 
-import copy
 from pathlib import Path
 import sys
 import unittest
@@ -11,38 +10,27 @@ ROOT = next(
 DECISION_PAGE_DIRECTORY = ROOT / "workflow-capabilities" / "sync-think" / "decision_page"
 sys.path.insert(0, str(DECISION_PAGE_DIRECTORY))
 import decision_page  # noqa: E402
-from test_decision_page import valid_decisions  # noqa: E402
+from test_decision_page import decision_at, valid_decisions  # noqa: E402
 
 
 class DecisionShapeValidationTest(unittest.TestCase):
     def test_each_object_level_requires_exact_fields(self):
-        with_footnote = valid_decisions()
-        with_footnote["footnotes"] = [
-            {"title": "Keep in mind", "lines": ["No action needed."]}
+        missing_footnote = decision_at(
+            ("footnotes",), [{"lines": ["No action needed."]}]
+        )
+        extra_footnote = decision_at(
+            ("footnotes",),
+            [{"title": "Keep in mind", "lines": ["No action needed."], "legacy": True}],
+        )
+        cases = [
+            (decision_at(("intro",)), "intro"),
+            (decision_at(("groups", 0, "notes")), "notes"),
+            (decision_at(("groups", 0, "items", 0, "lines")), "lines"),
+            (missing_footnote, "title"),
+            (extra_footnote, "legacy"),
+            (decision_at(("groups", 0, "items", 0, "compare")), "compare"),
+            (decision_at(("groups", 0, "items", 0, "details")), "details"),
         ]
-        cases = []
-
-        missing_top = valid_decisions()
-        del missing_top["intro"]
-        cases.append((missing_top, "intro"))
-        missing_group = valid_decisions()
-        del missing_group["groups"][0]["notes"]
-        cases.append((missing_group, "notes"))
-        missing_item = valid_decisions()
-        del missing_item["groups"][0]["items"][0]["lines"]
-        cases.append((missing_item, "lines"))
-        missing_footnote = copy.deepcopy(with_footnote)
-        del missing_footnote["footnotes"][0]["title"]
-        cases.append((missing_footnote, "title"))
-        extra_footnote = copy.deepcopy(with_footnote)
-        extra_footnote["footnotes"][0]["legacy"] = True
-        cases.append((extra_footnote, "legacy"))
-        missing_compare = valid_decisions()
-        del missing_compare["groups"][0]["items"][0]["compare"]
-        cases.append((missing_compare, "compare"))
-        missing_details = valid_decisions()
-        del missing_details["groups"][0]["items"][0]["details"]
-        cases.append((missing_details, "details"))
 
         for decisions, expected in cases:
             with self.subTest(expected=expected):
@@ -76,8 +64,9 @@ class DecisionShapeValidationTest(unittest.TestCase):
         )
         for label, details, expected in cases:
             with self.subTest(label=label):
-                decision = valid_decisions()
-                decision["groups"][0]["items"][0]["details"] = details
+                decision = decision_at(
+                    ("groups", 0, "items", 0, "details"), details
+                )
                 with self.assertRaises(ValueError) as context:
                     decision_page.validate_decisions(decision)
                 self.assertIn(expected, str(context.exception))
@@ -161,42 +150,50 @@ class DecisionShapeValidationTest(unittest.TestCase):
         )
         for compare, expected in cases:
             with self.subTest(compare=compare):
-                decisions = valid_decisions()
-                decisions["groups"][0]["items"][0]["compare"] = compare
+                decisions = decision_at(
+                    ("groups", 0, "items", 0, "compare"), compare
+                )
                 with self.assertRaises(ValueError) as context:
                     decision_page.validate_decisions(decisions)
                 self.assertIn(expected, str(context.exception))
 
     def test_text_fields_are_nonempty_strings_at_every_level(self):
-        cases = []
-        for field, value, expected in (
-            ("title", " ", "title"),
-            ("intro", [""], "intro[0]"),
+        fields = (
+            (("title",), " ", "title"),
+            (("intro", 0), "", "intro[0]"),
+            (("groups", 0, "title"), "", "groups[0].title"),
+            (("groups", 0, "notes"), [" "], "groups[0].notes[0]"),
+            (("groups", 0, "items", 0, "id"), "", "groups[0].items[0].id"),
+            (("groups", 0, "items", 0, "title"), "", "groups[0].items[0].title"),
+            (
+                ("groups", 0, "items", 0, "lines", 0),
+                "",
+                "groups[0].items[0].lines[0]",
+            ),
+            (
+                ("groups", 0, "items", 0, "options", 1),
+                " ",
+                "groups[0].items[0].options[1]",
+            ),
+            (
+                ("groups", 0, "items", 0, "recommended"),
+                " ",
+                "groups[0].items[0].recommended",
+            ),
+        )
+        cases = [
+            (decision_at(path, value), expected) for path, value, expected in fields
+        ]
+        for field, expected in (
+            ("title", "footnotes[0].title"),
+            ("lines", "footnotes[0].lines[0]"),
         ):
-            decisions = valid_decisions()
-            decisions[field] = value
-            cases.append((decisions, expected))
-        for section, field, value, expected in (
-            ("group", "title", "", "groups[0].title"),
-            ("group", "notes", [" "], "groups[0].notes[0]"),
-            ("item", "id", "", "groups[0].items[0].id"),
-            ("item", "title", "", "groups[0].items[0].title"),
-            ("item", "lines", [""], "groups[0].items[0].lines[0]"),
-            ("item", "options", ["Keep", " "], "groups[0].items[0].options[1]"),
-            ("item", "recommended", " ", "groups[0].items[0].recommended"),
-            ("footnote", "title", "", "footnotes[0].title"),
-            ("footnote", "lines", [""], "footnotes[0].lines[0]"),
-        ):
-            decisions = valid_decisions()
-            if section == "group":
-                decisions["groups"][0][field] = value
-            elif section == "item":
-                decisions["groups"][0]["items"][0][field] = value
-            else:
-                decisions["footnotes"] = [
-                    {"title": "Keep in mind", "lines": ["No action needed."]}
-                ]
-                decisions["footnotes"][0][field] = value
+            decisions = decision_at(
+                ("footnotes",),
+                [{"title": "Keep in mind", "lines": ["No action needed."]}],
+            )
+            value = "" if field == "title" else [""]
+            decisions["footnotes"][0][field] = value
             cases.append((decisions, expected))
 
         for decisions, expected in cases:
@@ -206,23 +203,19 @@ class DecisionShapeValidationTest(unittest.TestCase):
                 self.assertIn(expected, str(context.exception))
 
     def test_arrays_must_have_their_documented_types(self):
-        cases = []
-        for key in ("intro", "groups", "footnotes"):
-            decisions = valid_decisions()
-            decisions[key] = "not an array"
-            cases.append((decisions, key))
-        invalid_group = valid_decisions()
-        invalid_group["groups"][0]["notes"] = "not an array"
-        cases.append((invalid_group, "notes"))
-        invalid_items = valid_decisions()
-        invalid_items["groups"][0]["items"] = "not an array"
-        cases.append((invalid_items, "items"))
-        invalid_lines = valid_decisions()
-        invalid_lines["groups"][0]["items"][0]["lines"] = "not an array"
-        cases.append((invalid_lines, "lines"))
-        invalid_options = valid_decisions()
-        invalid_options["groups"][0]["items"][0]["options"] = "not an array"
-        cases.append((invalid_options, "options"))
+        fields = (
+            (("intro",), "intro"),
+            (("groups",), "groups"),
+            (("footnotes",), "footnotes"),
+            (("groups", 0, "notes"), "notes"),
+            (("groups", 0, "items"), "items"),
+            (("groups", 0, "items", 0, "lines"), "lines"),
+            (("groups", 0, "items", 0, "options"), "options"),
+        )
+        cases = [
+            (decision_at(path, "not an array"), expected)
+            for path, expected in fields
+        ]
 
         for decisions, expected in cases:
             with self.subTest(expected=expected):
