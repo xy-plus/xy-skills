@@ -76,14 +76,7 @@ def root_feature(  # noqa: PLR0913 -- expose every required root field as a keyw
 
 
 def empty_root_feature():
-    return root_feature(
-        "root",
-        "",
-        children=[],
-        items=[],
-        subrepositories=[],
-        external_dependencies=[],
-    )
+    return render_root_feature([])
 
 
 def render_root_feature(children):
@@ -167,11 +160,10 @@ def read_feature_map(repository):
         feature["children"] = [assemble(child_id) for child_id in feature["children"]]
         return feature
 
-    roots = [
-        feature_id
-        for feature_id in documents
-        if not any(feature_id in document["children"] for document in documents.values())
-    ]
+    child_ids = {
+        child for document in documents.values() for child in document["children"]
+    }
+    roots = [feature_id for feature_id in documents if feature_id not in child_ids]
     if len(roots) != 1:
         raise ValueError(f"fixture needs one root, found {roots}")
     return assemble(roots[0])

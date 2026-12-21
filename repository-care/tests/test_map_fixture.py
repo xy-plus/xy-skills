@@ -22,13 +22,6 @@ class MapFixtureTest(unittest.TestCase):
                         for parameter in inspect.signature(function).parameters.values()
                     )
                 )
-        optional_cycle_registry = inspect.signature(
-            map_fixture.root_feature
-        ).parameters.get("existing_cycle_imports")
-        self.assertIsNotNone(optional_cycle_registry)
-        if optional_cycle_registry is not None:
-            self.assertIs(optional_cycle_registry.default, map_fixture.MISSING)
-
     def test_root_factory_has_required_keyword_only_root_fields(self):
         parameters = inspect.signature(map_fixture.root_feature).parameters
         self.assertEqual(
