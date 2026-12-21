@@ -179,7 +179,7 @@
     },
     {
       "id": "start-simplify-after-merge",
-      "text": "每次任务按本流程合入推送、发布有改动的功能图后，对本次合入的每个有功能图的仓运行 simplify.py start --repo <仓根> --since <合入前主线提交>；精简会话自己的合入不再触发。"
+      "text": "每次合入推送后，对本次合入的每个有功能图的仓运行 simplify.py start --repo <仓根> --since <合入前主线提交>；功能图有改动时先出图发布，再运行 start；精简会话自己的合入不再触发。"
     }
   ],
   "children": []
