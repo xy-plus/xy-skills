@@ -115,6 +115,20 @@ class SimplifyCommandTest(unittest.TestCase):
             str(notes_path),
         )
 
+    def run_markdown_rewrite_report(self, before, after):
+        markdown = self.repository / "alpha" / "guide.md"
+        markdown.write_text(before, encoding="utf-8")
+        base = commit_repository(self.repository, "add markdown section")
+        markdown.write_text(after, encoding="utf-8")
+        commit_repository(self.repository, "rewrite markdown section")
+        notes = self.report_notes(
+            rewritten=[
+                {"file": "alpha/guide.md", "before": before, "after": ""}
+            ],
+            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
+        )
+        return self.run_report(base, notes)
+
     def add_changed_file(self, relative, content, message):
         path = self.repository / relative
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -673,38 +687,16 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("根功能未登记 used_by_repositories 时 removed 必须为空", complete.stdout)
 
     def test_report_allows_empty_after_when_section_was_removed_from_existing_markdown(self):
-        markdown = self.repository / "alpha" / "guide.md"
         before = "Deleted section.\n"
-        markdown.write_text(before, encoding="utf-8")
-        base = commit_repository(self.repository, "add markdown section")
-        markdown.write_text("Remaining section.\n", encoding="utf-8")
-        commit_repository(self.repository, "remove markdown section")
-        notes = self.report_notes(
-            rewritten=[
-                {"file": "alpha/guide.md", "before": before, "after": ""}
-            ],
-            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
-        )
-
-        result = self.run_report(base, notes)
+        result = self.run_markdown_rewrite_report(before, "Remaining section.\n")
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_report_rejects_empty_after_when_section_remains_in_head_markdown(self):
-        markdown = self.repository / "alpha" / "guide.md"
         before = "Deleted section.\n"
-        markdown.write_text(before, encoding="utf-8")
-        base = commit_repository(self.repository, "add markdown section")
-        markdown.write_text(before + "Remaining section.\n", encoding="utf-8")
-        commit_repository(self.repository, "keep markdown section")
-        notes = self.report_notes(
-            rewritten=[
-                {"file": "alpha/guide.md", "before": before, "after": ""}
-            ],
-            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
+        result = self.run_markdown_rewrite_report(
+            before, before + "Remaining section.\n"
         )
-
-        result = self.run_report(base, notes)
 
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(
@@ -713,22 +705,10 @@ class SimplifyCommandTest(unittest.TestCase):
         )
 
     def test_report_rejects_empty_after_when_only_part_of_a_section_was_removed(self):
-        markdown = self.repository / "alpha" / "guide.md"
         before = "Deleted section.\nLine retained in part.\n"
-        markdown.write_text(before, encoding="utf-8")
-        base = commit_repository(self.repository, "add markdown section")
-        markdown.write_text(
-            "Line retained in part.\nRemaining section.\n", encoding="utf-8"
+        result = self.run_markdown_rewrite_report(
+            before, "Line retained in part.\nRemaining section.\n"
         )
-        commit_repository(self.repository, "remove part of markdown section")
-        notes = self.report_notes(
-            rewritten=[
-                {"file": "alpha/guide.md", "before": before, "after": ""}
-            ],
-            not_reduced=[{"feature": "alpha", "why": "保留的文件仍需维护。"}],
-        )
-
-        result = self.run_report(base, notes)
 
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(
