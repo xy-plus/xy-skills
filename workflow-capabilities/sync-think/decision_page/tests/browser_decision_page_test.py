@@ -110,6 +110,29 @@ def browser_decisions():
     }
 
 
+def browser_answers(
+    first_option="Keep",
+    first_note="",
+    second_option="Use current name",
+    prototype_answer=None,
+    constructor_answer=None,
+):
+    return {
+        "A1": {"option": first_option, "note": first_note},
+        "B1": {"option": second_option, "note": ""},
+        "__proto__": (
+            prototype_answer
+            if prototype_answer is not None
+            else {"option": "Keep prototype", "note": ""}
+        ),
+        "constructor": (
+            constructor_answer
+            if constructor_answer is not None
+            else {"option": "Keep constructor", "note": ""}
+        ),
+    }
+
+
 def embedded_page_data(page_html):
     match = re.search(
         r'<script id="decision-data" type="application/json">(.*?)</script>',
@@ -227,14 +250,48 @@ def browser_receiver(directory, page_html, decisions, answers_path, fail_next_po
         bridge_thread.join(2)
 
 
+@contextmanager
+def browser_test_session(page_html, decisions, fail_next_post):
+    with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
+        directory = Path(temporary)
+        answers_path = directory / "answers.json"
+        with browser_receiver(
+            directory, page_html, decisions, answers_path, fail_next_post
+        ) as (receiver_thread, bridge):
+            yield answers_path, receiver_thread, bridge
+
+
 class DecisionPageBrowserTest(unittest.TestCase):
-    def _open_page(self, playwright, executable, bridge, page_errors):
+    def _chromium_executable(self):
+        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
+        self.assertTrue(
+            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
+        )
+        return executable
+
+    def _new_browser_page(
+        self,
+        playwright,
+        page_errors=None,
+        viewport_size=(390, 844),
+        init_script=None,
+    ):
         browser = playwright.chromium.launch(
-            executable_path=executable,
+            executable_path=self._chromium_executable(),
             headless=True,
         )
-        page = browser.new_page(viewport={"width": 390, "height": 844})
-        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        context = browser.new_context(
+            viewport={"width": viewport_size[0], "height": viewport_size[1]}
+        )
+        if init_script is not None:
+            context.add_init_script(init_script)
+        page = context.new_page()
+        if page_errors is not None:
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+        return browser, page
+
+    def _open_page(self, playwright, bridge, page_errors=None):
+        browser, page = self._new_browser_page(playwright, page_errors)
         page.goto(f"http://127.0.0.1:{bridge.server_port}/")
         return browser, page
 
@@ -252,31 +309,26 @@ class DecisionPageBrowserTest(unittest.TestCase):
     def _assert_failed_submit_shows_receipt_conflict(
         self, page_html, receipt_html, change_answer=False
     ):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            with browser_receiver(
-                Path(temporary), page_html, browser_decisions(), answers_path, True
-            ) as (_receiver_thread, bridge):
-                bridge.received_page_html = receipt_html
-                with sync_playwright() as playwright:
-                    browser, page = self._open_page(
-                        playwright, executable, bridge, []
-                    )
-                    try:
-                        page.evaluate(FAST_PAGE_TIMERS_SCRIPT)
-                        item = page.locator('[data-item-id="A1"]')
-                        if change_answer:
-                            item.locator('input[value="Remove"]').check()
-                            item.locator("textarea").fill("本页尚未保存的回答。")
-                        page.locator("#submit").click()
-                        page.set_default_timeout(1000)
-                        self._assert_conflict_remains_editable(page, item)
-                    finally:
-                        browser.close()
+        decisions = browser_decisions()
+        with browser_test_session(page_html, decisions, True) as (
+            _answers_path,
+            _receiver_thread,
+            bridge,
+        ):
+            bridge.received_page_html = receipt_html
+            with sync_playwright() as playwright:
+                browser, page = self._open_page(playwright, bridge, [])
+                try:
+                    page.evaluate(FAST_PAGE_TIMERS_SCRIPT)
+                    item = page.locator('[data-item-id="A1"]')
+                    if change_answer:
+                        item.locator('input[value="Remove"]').check()
+                        item.locator("textarea").fill("本页尚未保存的回答。")
+                    page.locator("#submit").click()
+                    page.set_default_timeout(1000)
+                    self._assert_conflict_remains_editable(page, item)
+                finally:
+                    browser.close()
 
     def _expand_folded_details(self, page, item, expected_lines):
         disclosure = item.locator(".decision-details")
@@ -292,10 +344,6 @@ class DecisionPageBrowserTest(unittest.TestCase):
         self.assertIsNone(page.evaluate("window.pwned"))
 
     def test_tabbed_lines_show_labels_in_columns_and_fit_a_phone(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         decisions = browser_decisions()
         item = decisions["groups"][0]["items"][0]
         item["lines"] = ["要什么\talpha 功能说明完整。", "旧格式行保持原样。"]
@@ -306,10 +354,9 @@ class DecisionPageBrowserTest(unittest.TestCase):
         page_html = decision_page.render_decision_page(decisions)
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                executable_path=executable, headless=True
+            browser, page = self._new_browser_page(
+                playwright, viewport_size=(800, 844)
             )
-            page = browser.new_page(viewport={"width": 800, "height": 844})
             page.set_content(page_html)
 
             tagged_line = page.locator('[data-item-id="A1"] .line').first
@@ -361,19 +408,11 @@ class DecisionPageBrowserTest(unittest.TestCase):
             )
 
     def test_compare_shows_counts_and_each_block_change_on_a_phone(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         page_html = decision_page.render_decision_page(browser_decisions())
         page_errors = []
 
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                executable_path=executable, headless=True
-            )
-            page = browser.new_page(viewport={"width": 390, "height": 844})
-            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            browser, page = self._new_browser_page(playwright, page_errors)
             page.set_content(page_html)
 
             comparison = page.locator('[data-item-id="A1"] .comparison')
@@ -419,113 +458,103 @@ class DecisionPageBrowserTest(unittest.TestCase):
         self.assertEqual(page_errors, [])
 
     def test_drafts_persist_after_reload_and_are_scoped_to_each_call(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         decisions = browser_decisions()
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            first_page = decision_page.render_decision_page(decisions)
-            second_page = decision_page.render_decision_page(decisions)
-            script_errors = []
-            with browser_receiver(
-                Path(temporary), first_page, decisions, answers_path, False
-            ) as (_receiver_thread, bridge):
-                with sync_playwright() as playwright:
-                    browser, page = self._open_page(
-                        playwright, executable, bridge, script_errors
-                    )
+        first_page = decision_page.render_decision_page(decisions)
+        second_page = decision_page.render_decision_page(decisions)
+        script_errors = []
+        with browser_test_session(first_page, decisions, False) as (
+            answers_path,
+            _receiver_thread,
+            bridge,
+        ):
+            with sync_playwright() as playwright:
+                browser, page = self._open_page(playwright, bridge, script_errors)
 
-                    self.assertEqual(page.locator(".item").count(), 4)
-                    first_item = page.locator('[data-item-id="A1"]')
-                    prototype_item = page.locator('[data-item-id="__proto__"]')
-                    constructor_item = page.locator('[data-item-id="constructor"]')
-                    self.assertTrue(
-                        first_item.locator('input[value="Keep"]').is_checked()
-                    )
-                    self.assertEqual(first_item.locator(".suggested").count(), 1)
-                    self.assertIn(
-                        "写了字就以你写的为准",
-                        first_item.locator("textarea").get_attribute("placeholder"),
-                    )
-                    first_item.locator('input[value="Remove"]').check()
-                    first_item.locator("textarea").fill("Use the simpler behavior.")
-                    page.locator('[data-item-id="B1"] textarea').fill("Keep this note.")
-                    prototype_item.locator('input[value="Change prototype"]').check()
-                    prototype_item.locator("textarea").fill("Prototype answer.")
+                self.assertEqual(page.locator(".item").count(), 4)
+                first_item = page.locator('[data-item-id="A1"]')
+                prototype_item = page.locator('[data-item-id="__proto__"]')
+                constructor_item = page.locator('[data-item-id="constructor"]')
+                self.assertTrue(
+                    first_item.locator('input[value="Keep"]').is_checked()
+                )
+                self.assertEqual(first_item.locator(".suggested").count(), 1)
+                self.assertIn(
+                    "写了字就以你写的为准",
+                    first_item.locator("textarea").get_attribute("placeholder"),
+                )
+                first_item.locator('input[value="Remove"]').check()
+                first_item.locator("textarea").fill("Use the simpler behavior.")
+                page.locator('[data-item-id="B1"] textarea').fill("Keep this note.")
+                prototype_item.locator('input[value="Change prototype"]').check()
+                prototype_item.locator("textarea").fill("Prototype answer.")
+                constructor_item.locator(
+                    'input[value="Change constructor"]'
+                ).check()
+                constructor_item.locator("textarea").fill("Constructor answer.")
+                self.assertIn(
+                    "改了或写了 4 条", page.locator("#status").inner_text()
+                )
+
+                page.reload()
+                self.assertTrue(
+                    first_item.locator('input[value="Remove"]').is_checked()
+                )
+                self.assertEqual(
+                    first_item.locator("textarea").input_value(),
+                    "Use the simpler behavior.",
+                )
+                self.assertTrue(
+                    prototype_item.locator(
+                        'input[value="Change prototype"]'
+                    ).is_checked()
+                )
+                self.assertEqual(
+                    prototype_item.locator("textarea").input_value(),
+                    "Prototype answer.",
+                )
+                self.assertTrue(
                     constructor_item.locator(
                         'input[value="Change constructor"]'
-                    ).check()
-                    constructor_item.locator("textarea").fill("Constructor answer.")
-                    self.assertIn(
-                        "改了或写了 4 条", page.locator("#status").inner_text()
-                    )
+                    ).is_checked()
+                )
+                self.assertEqual(
+                    constructor_item.locator("textarea").input_value(),
+                    "Constructor answer.",
+                )
 
-                    page.reload()
-                    self.assertTrue(
-                        first_item.locator('input[value="Remove"]').is_checked()
+                bridge.page = second_page
+                page.reload()
+                first_item = page.locator('[data-item-id="A1"]')
+                self.assertTrue(
+                    first_item.locator('input[value="Keep"]').is_checked()
+                )
+                self.assertEqual(first_item.locator("textarea").input_value(), "")
+                self.assertTrue(
+                    page.locator(
+                        '[data-item-id="B1"] input[value="Use current name"]'
+                    ).is_checked()
+                )
+                self.assertTrue(
+                    page.locator(
+                        '[data-item-id="__proto__"] input[value="Keep prototype"]'
+                    ).is_checked()
+                )
+                self.assertTrue(
+                    page.locator(
+                        '[data-item-id="constructor"] input[value="Keep constructor"]'
+                    ).is_checked()
+                )
+                self.assertFalse(
+                    first_item.evaluate(
+                        "element => element.classList.contains('changed')"
                     )
-                    self.assertEqual(
-                        first_item.locator("textarea").input_value(),
-                        "Use the simpler behavior.",
-                    )
-                    self.assertTrue(
-                        prototype_item.locator(
-                            'input[value="Change prototype"]'
-                        ).is_checked()
-                    )
-                    self.assertEqual(
-                        prototype_item.locator("textarea").input_value(),
-                        "Prototype answer.",
-                    )
-                    self.assertTrue(
-                        constructor_item.locator(
-                            'input[value="Change constructor"]'
-                        ).is_checked()
-                    )
-                    self.assertEqual(
-                        constructor_item.locator("textarea").input_value(),
-                        "Constructor answer.",
-                    )
-
-                    bridge.page = second_page
-                    page.reload()
-                    first_item = page.locator('[data-item-id="A1"]')
-                    self.assertTrue(
-                        first_item.locator('input[value="Keep"]').is_checked()
-                    )
-                    self.assertEqual(first_item.locator("textarea").input_value(), "")
-                    self.assertTrue(
-                        page.locator(
-                            '[data-item-id="B1"] input[value="Use current name"]'
-                        ).is_checked()
-                    )
-                    self.assertTrue(
-                        page.locator(
-                            '[data-item-id="__proto__"] input[value="Keep prototype"]'
-                        ).is_checked()
-                    )
-                    self.assertTrue(
-                        page.locator(
-                            '[data-item-id="constructor"] input[value="Keep constructor"]'
-                        ).is_checked()
-                    )
-                    self.assertFalse(
-                        first_item.evaluate(
-                            "element => element.classList.contains('changed')"
-                        )
-                    )
-                    browser.close()
+                )
+                browser.close()
 
             self.assertFalse(answers_path.exists())
             self.assertEqual(script_errors, [])
 
     def test_phone_submission_keeps_answers_after_failure_and_saves_on_retry(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         decisions = browser_decisions()
         details_lines = [
             "alpha：第一条。",
@@ -535,103 +564,94 @@ class DecisionPageBrowserTest(unittest.TestCase):
             "title": "补充条目 2 条",
             "lines": details_lines,
         }
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            page_html = decision_page.render_decision_page(decisions)
-            script_errors = []
-            with browser_receiver(
-                Path(temporary), page_html, decisions, answers_path, True
-            ) as (receiver_thread, bridge):
-                with sync_playwright() as playwright:
-                    browser, page = self._open_page(
-                        playwright, executable, bridge, script_errors
-                    )
-                    first_item = page.locator('[data-item-id="A1"]')
-                    self._expand_folded_details(page, first_item, details_lines)
-                    prototype_item = page.locator('[data-item-id="__proto__"]')
-                    constructor_item = page.locator('[data-item-id="constructor"]')
-                    first_item.locator('input[value="Remove"]').check()
-                    first_item.locator("textarea").fill("My written decision wins.")
-                    prototype_item.locator('input[value="Change prototype"]').check()
-                    prototype_item.locator("textarea").fill("Saved prototype answer.")
-                    constructor_item.locator(
-                        'input[value="Change constructor"]'
-                    ).check()
-                    constructor_item.locator("textarea").fill(
-                        "Saved constructor answer."
-                    )
-
-                    self.assertLessEqual(
-                        page.evaluate("document.documentElement.scrollWidth"),
-                        page.evaluate("window.innerWidth"),
-                    )
-                    for selector in ("body", ".item .line", ".item textarea"):
-                        font_size = page.locator(selector).first.evaluate(
-                            "element => parseFloat(getComputedStyle(element).fontSize)"
-                        )
-                        self.assertGreaterEqual(font_size, 13, selector)
-
-                    page.locator("#submit").click()
-                    page.locator("#feedback").wait_for(state="visible")
-                    self.assertIn(
-                        "temporary test failure",
-                        page.locator("#feedback").inner_text(),
-                    )
-                    self.assertTrue(
-                        first_item.locator('input[value="Remove"]').is_checked()
-                    )
-                    self.assertEqual(
-                        first_item.locator("textarea").input_value(),
-                        "My written decision wins.",
-                    )
-                    self.assertFalse(first_item.locator("textarea").is_disabled())
-
-                    page.locator("#submit").click()
-                    page.locator("#status").get_by_text("已收到").wait_for()
-                    self.assertTrue(first_item.locator("textarea").is_disabled())
-                    browser.close()
-
-                self.assertTrue(receiver_thread.is_alive())
-                expected_answers = {
-                    "A1": {"option": "Remove", "note": "My written decision wins."},
-                    "B1": {"option": "Use current name", "note": ""},
-                    "__proto__": {
-                        "option": "Change prototype",
-                        "note": "Saved prototype answer.",
-                    },
-                    "constructor": {
-                        "option": "Change constructor",
-                        "note": "Saved constructor answer.",
-                    },
-                }
-                saved_answers = json.loads(answers_path.read_text(encoding="utf-8"))
-                self.assertEqual(
-                    saved_answers,
-                    {"title": "Cleanup decisions", "answers": expected_answers},
+        page_html = decision_page.render_decision_page(decisions)
+        script_errors = []
+        with browser_test_session(page_html, decisions, True) as (
+            answers_path,
+            receiver_thread,
+            bridge,
+        ):
+            with sync_playwright() as playwright:
+                browser, page = self._open_page(
+                    playwright, bridge, script_errors
                 )
-                submitted = {
-                    "call_id": embedded_page_data(page_html)[1]["call_id"],
-                    "answers": expected_answers,
-                }
-                self.assertEqual(bridge.received_payloads, [submitted, submitted])
-                self.assertEqual(script_errors, [])
+                first_item = page.locator('[data-item-id="A1"]')
+                self._expand_folded_details(page, first_item, details_lines)
+                prototype_item = page.locator('[data-item-id="__proto__"]')
+                constructor_item = page.locator('[data-item-id="constructor"]')
+                first_item.locator('input[value="Remove"]').check()
+                first_item.locator("textarea").fill("My written decision wins.")
+                prototype_item.locator('input[value="Change prototype"]').check()
+                prototype_item.locator("textarea").fill("Saved prototype answer.")
+                constructor_item.locator(
+                    'input[value="Change constructor"]'
+                ).check()
+                constructor_item.locator("textarea").fill(
+                    "Saved constructor answer."
+                )
+
+                self.assertLessEqual(
+                    page.evaluate("document.documentElement.scrollWidth"),
+                    page.evaluate("window.innerWidth"),
+                )
+                for selector in ("body", ".item .line", ".item textarea"):
+                    font_size = page.locator(selector).first.evaluate(
+                        "element => parseFloat(getComputedStyle(element).fontSize)"
+                    )
+                    self.assertGreaterEqual(font_size, 13, selector)
+
+                page.locator("#submit").click()
+                page.locator("#feedback").wait_for(state="visible")
+                self.assertIn(
+                    "temporary test failure",
+                    page.locator("#feedback").inner_text(),
+                )
+                self.assertTrue(
+                    first_item.locator('input[value="Remove"]').is_checked()
+                )
+                self.assertEqual(
+                    first_item.locator("textarea").input_value(),
+                    "My written decision wins.",
+                )
+                self.assertFalse(first_item.locator("textarea").is_disabled())
+
+                page.locator("#submit").click()
+                page.locator("#status").get_by_text("已收到").wait_for()
+                self.assertTrue(first_item.locator("textarea").is_disabled())
+                browser.close()
+
+            self.assertTrue(receiver_thread.is_alive())
+            expected_answers = browser_answers(
+                "Remove",
+                "My written decision wins.",
+                prototype_answer={
+                    "option": "Change prototype",
+                    "note": "Saved prototype answer.",
+                },
+                constructor_answer={
+                    "option": "Change constructor",
+                    "note": "Saved constructor answer.",
+                },
+            )
+            saved_answers = json.loads(answers_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                saved_answers,
+                {"title": "Cleanup decisions", "answers": expected_answers},
+            )
+            submitted = {
+                "call_id": embedded_page_data(page_html)[1]["call_id"],
+                "answers": expected_answers,
+            }
+            self.assertEqual(bridge.received_payloads, [submitted, submitted])
+            self.assertEqual(script_errors, [])
 
     def test_failed_submit_recovers_from_the_static_received_page(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         self.assertTrue(
             hasattr(decision_page, "render_received_page"),
             "决定页模块必须能生成静态已收到页",
         )
         decisions = browser_decisions()
-        answers = {
-            "A1": {"option": "Remove", "note": "保存成功但回执丢了。"},
-            "B1": {"option": "Use current name", "note": ""},
-            "__proto__": {"option": "Keep prototype", "note": ""},
-            "constructor": {"option": "Keep constructor", "note": ""},
-        }
+        answers = browser_answers("Remove", "保存成功但回执丢了。")
         page_html = decision_page.render_decision_page(decisions)
         call_id = embedded_page_data(page_html)[1]["call_id"]
         received_html = decision_page.render_received_page(
@@ -640,73 +660,63 @@ class DecisionPageBrowserTest(unittest.TestCase):
         self.assertIn(
             '<meta name="decision-state" content="received">', received_html
         )
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            script_errors = []
-            with browser_receiver(
-                Path(temporary), page_html, decisions, answers_path, False
-            ) as (receiver_thread, bridge):
-                bridge.received_page_html = received_html
-                bridge.lose_next_post_response = True
-                with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch(
-                        executable_path=executable,
-                        headless=True,
-                    )
-                    context = browser.new_context(
-                        viewport={"width": 390, "height": 844}
-                    )
-                    context.add_init_script(
-                        FAST_PAGE_TIMERS_SCRIPT
-                    )
-                    page = context.new_page()
-                    page.on("pageerror", lambda error: script_errors.append(str(error)))
-                    page.goto(f"http://127.0.0.1:{bridge.server_port}/")
-                    item = page.locator('[data-item-id="A1"]')
-                    item.locator('input[value="Remove"]').check()
-                    item.locator("textarea").fill("保存成功但回执丢了。")
-
-                    page.locator("#submit").click()
-                    page.locator("#status").get_by_text("已收到").wait_for()
-                    self.assertTrue(item.locator("textarea").is_disabled())
-                    self.assertFalse(page.locator("#feedback").is_visible())
-
-                    receipt_page = context.new_page()
-                    receipt_page.goto(f"http://127.0.0.1:{bridge.server_port}/")
-                    self.assertEqual(
-                        receipt_page.locator("#page-title").inner_text(), "已收到"
-                    )
-                    self.assertEqual(
-                        receipt_page.locator('[data-item-id="A1"] textarea').input_value(),
-                        "保存成功但回执丢了。",
-                    )
-                    self.assertTrue(
-                        receipt_page.locator('[data-item-id="A1"] textarea').is_disabled()
-                    )
-                    self.assertEqual(
-                        receipt_page.locator(
-                            '[data-item-id="A1"] input[value="Remove"]'
-                        ).is_checked(),
-                        True,
-                    )
-                    self.assertTrue(receiver_thread.is_alive())
-                    browser.close()
-
-                self.assertEqual(
-                    json.loads(answers_path.read_text(encoding="utf-8")),
-                    {"title": decisions["title"], "answers": answers},
+        script_errors = []
+        with browser_test_session(page_html, decisions, False) as (
+            answers_path,
+            receiver_thread,
+            bridge,
+        ):
+            bridge.received_page_html = received_html
+            bridge.lose_next_post_response = True
+            with sync_playwright() as playwright:
+                browser, page = self._new_browser_page(
+                    playwright,
+                    script_errors,
+                    init_script=FAST_PAGE_TIMERS_SCRIPT,
                 )
-                self.assertEqual(len(bridge.received_payloads), 1)
-                self.assertEqual(script_errors, [])
+                page.goto(f"http://127.0.0.1:{bridge.server_port}/")
+                item = page.locator('[data-item-id="A1"]')
+                item.locator('input[value="Remove"]').check()
+                item.locator("textarea").fill("保存成功但回执丢了。")
+
+                page.locator("#submit").click()
+                page.locator("#status").get_by_text("已收到").wait_for()
+                self.assertTrue(item.locator("textarea").is_disabled())
+                self.assertFalse(page.locator("#feedback").is_visible())
+
+                receipt_page = page.context.new_page()
+                receipt_page.goto(f"http://127.0.0.1:{bridge.server_port}/")
+                self.assertEqual(
+                    receipt_page.locator("#page-title").inner_text(), "已收到"
+                )
+                self.assertEqual(
+                    receipt_page.locator('[data-item-id="A1"] textarea').input_value(),
+                    "保存成功但回执丢了。",
+                )
+                self.assertTrue(
+                    receipt_page.locator('[data-item-id="A1"] textarea').is_disabled()
+                )
+                self.assertEqual(
+                    receipt_page.locator(
+                        '[data-item-id="A1"] input[value="Remove"]'
+                    ).is_checked(),
+                    True,
+                )
+                self.assertTrue(receiver_thread.is_alive())
+                browser.close()
+
+            self.assertEqual(
+                json.loads(answers_path.read_text(encoding="utf-8")),
+                {"title": decisions["title"], "answers": answers},
+            )
+            self.assertEqual(len(bridge.received_payloads), 1)
+            self.assertEqual(script_errors, [])
 
     def test_failed_submit_with_a_different_static_answer_shows_conflict(self):
         decisions = browser_decisions()
-        saved_answers = {
-            "A1": {"option": "Keep", "note": "已保存的回答。"},
-            "B1": {"option": "Rename", "note": ""},
-            "__proto__": {"option": "Keep prototype", "note": ""},
-            "constructor": {"option": "Keep constructor", "note": ""},
-        }
+        saved_answers = browser_answers(
+            first_note="已保存的回答。", second_option="Rename"
+        )
         page_html = decision_page.render_decision_page(decisions)
         receipt_html = decision_page.render_received_page(
             decisions,
@@ -719,12 +729,7 @@ class DecisionPageBrowserTest(unittest.TestCase):
 
     def test_failed_submit_with_a_different_receipt_id_shows_conflict(self):
         decisions = browser_decisions()
-        answers = {
-            "A1": {"option": "Keep", "note": ""},
-            "B1": {"option": "Use current name", "note": ""},
-            "__proto__": {"option": "Keep prototype", "note": ""},
-            "constructor": {"option": "Keep constructor", "note": ""},
-        }
+        answers = browser_answers()
         page_html = decision_page.render_decision_page(decisions)
         previous_page = decision_page.render_decision_page(decisions)
         previous_call_id = embedded_page_data(previous_page)[1]["call_id"]
@@ -737,61 +742,46 @@ class DecisionPageBrowserTest(unittest.TestCase):
         self._assert_failed_submit_shows_receipt_conflict(page_html, receipt_html)
 
     def test_409_shows_conflict_without_locking_this_page(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         decisions = browser_decisions()
         page_html = decision_page.render_decision_page(decisions)
-        saved_answers = {
-            "A1": {"option": "Keep", "note": "另一份回答。"},
-            "B1": {"option": "Use current name", "note": ""},
-            "__proto__": {"option": "Keep prototype", "note": ""},
-            "constructor": {"option": "Keep constructor", "note": ""},
-        }
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            with browser_receiver(
-                Path(temporary), page_html, decisions, answers_path, False
-            ) as (_receiver_thread, bridge):
-                connection = http.client.HTTPConnection(
-                    "127.0.0.1", bridge.server_port, timeout=5
+        saved_answers = browser_answers(first_note="另一份回答。")
+        with browser_test_session(page_html, decisions, False) as (
+            _answers_path,
+            _receiver_thread,
+            bridge,
+        ):
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", bridge.server_port, timeout=5
+            )
+            try:
+                connection.request(
+                    "POST",
+                    "/submit",
+                    json.dumps(
+                        {
+                            "call_id": embedded_page_data(page_html)[1]["call_id"],
+                            "answers": saved_answers,
+                        }
+                    ),
+                    {"Content-Type": "application/json"},
                 )
-                try:
-                    connection.request(
-                        "POST",
-                        "/submit",
-                        json.dumps(
-                            {
-                                "call_id": embedded_page_data(page_html)[1]["call_id"],
-                                "answers": saved_answers,
-                            }
-                        ),
-                        {"Content-Type": "application/json"},
-                    )
-                    response = connection.getresponse()
-                    self.assertEqual(response.status, 200, response.read())
-                finally:
-                    connection.close()
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200, response.read())
+            finally:
+                connection.close()
 
-                with sync_playwright() as playwright:
-                    browser, page = self._open_page(
-                        playwright, executable, bridge, []
-                    )
-                    item = page.locator('[data-item-id="A1"]')
-                    item.locator('input[value="Remove"]').check()
-                    item.locator("textarea").fill("本页没有保存。")
-                    page.locator("#submit").click()
-                    self._assert_conflict_remains_editable(
-                        page, item, decisions["title"]
-                    )
-                    browser.close()
+            with sync_playwright() as playwright:
+                browser, page = self._open_page(playwright, bridge, [])
+                item = page.locator('[data-item-id="A1"]')
+                item.locator('input[value="Remove"]').check()
+                item.locator("textarea").fill("本页没有保存。")
+                page.locator("#submit").click()
+                self._assert_conflict_remains_editable(
+                    page, item, decisions["title"]
+                )
+                browser.close()
 
     def test_old_page_id_shows_expired_message_and_locks_page(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
         decisions = browser_decisions()
         current_page = decision_page.render_decision_page(decisions)
         stale_page = decision_page.render_decision_page(decisions)
@@ -799,82 +789,75 @@ class DecisionPageBrowserTest(unittest.TestCase):
             embedded_page_data(current_page)[1]["call_id"],
             embedded_page_data(stale_page)[1]["call_id"],
         )
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            with browser_receiver(
-                Path(temporary), current_page, decisions, answers_path, False
-            ) as (_receiver_thread, bridge):
-                bridge.page = stale_page
-                with sync_playwright() as playwright:
-                    browser, page = self._open_page(
-                        playwright, executable, bridge, []
-                    )
-                    try:
-                        page.locator("#submit").click()
-                        feedback = page.locator("#feedback")
-                        feedback.wait_for(state="visible")
-                        self.assertEqual(
-                            feedback.inner_text(),
-                            "这页已经过期：决定页换过了，请重新打开决定页链接",
-                        )
-                        self.assertTrue(
-                            page.locator(".item input, .item textarea").evaluate_all(
-                                "controls => controls.every(control => control.disabled)"
-                            )
-                        )
-                        self.assertTrue(page.locator("#submit").is_hidden())
-                    finally:
-                        browser.close()
-
-    def test_storage_errors_stay_visible_without_blocking_answers_or_submission(self):
-        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
-        self.assertTrue(
-            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
-        )
-        decisions = browser_decisions()
-        page_html = decision_page.render_decision_page(decisions)
-        with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            answers_path = Path(temporary) / "answers.json"
-            with browser_receiver(
-                Path(temporary), page_html, decisions, answers_path, False
-            ) as (receiver_thread, bridge):
-                with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch(
-                        executable_path=executable, headless=True
-                    )
-                    context = browser.new_context()
-                    context.add_init_script("""
-                        Object.defineProperty(Storage.prototype, "getItem", {
-                            configurable: true,
-                            value() { throw new Error("storage read blocked"); }
-                        });
-                        Object.defineProperty(Storage.prototype, "setItem", {
-                            configurable: true,
-                            value() { throw new Error("storage write blocked"); }
-                        });
-                    """)
-                    page = context.new_page()
-                    page.goto(f"http://127.0.0.1:{bridge.server_port}/")
-
-                    warning = page.locator("#storage-warning")
-                    self.assertTrue(warning.is_visible())
-                    self.assertIn("草稿没能保存", warning.text_content())
-                    item = page.locator('[data-item-id="A1"]')
-                    item.locator('input[value="Remove"]').check()
-                    item.locator("textarea").fill("Still available for submission.")
-                    self.assertTrue(warning.is_visible())
-                    self.assertFalse(item.locator("textarea").is_disabled())
-
+        with browser_test_session(current_page, decisions, False) as (
+            _answers_path,
+            _receiver_thread,
+            bridge,
+        ):
+            bridge.page = stale_page
+            with sync_playwright() as playwright:
+                browser, page = self._open_page(playwright, bridge, [])
+                try:
                     page.locator("#submit").click()
-                    page.locator("#status").get_by_text("已收到").wait_for()
-                    self.assertTrue(warning.is_visible())
-                    self.assertTrue(item.locator("textarea").is_disabled())
+                    feedback = page.locator("#feedback")
+                    feedback.wait_for(state="visible")
+                    self.assertEqual(
+                        feedback.inner_text(),
+                        "这页已经过期：决定页换过了，请重新打开决定页链接",
+                    )
+                    self.assertTrue(
+                        page.locator(".item input, .item textarea").evaluate_all(
+                            "controls => controls.every(control => control.disabled)"
+                        )
+                    )
+                    self.assertTrue(page.locator("#submit").is_hidden())
+                finally:
                     browser.close()
 
-                self.assertTrue(receiver_thread.is_alive())
-                self.assertEqual(
-                    json.loads(answers_path.read_text(encoding="utf-8"))["answers"][
-                        "A1"
-                    ],
-                    {"option": "Remove", "note": "Still available for submission."},
+    def test_storage_errors_stay_visible_without_blocking_answers_or_submission(self):
+        decisions = browser_decisions()
+        page_html = decision_page.render_decision_page(decisions)
+        with browser_test_session(page_html, decisions, False) as (
+            answers_path,
+            receiver_thread,
+            bridge,
+        ):
+            with sync_playwright() as playwright:
+                browser, page = self._new_browser_page(
+                    playwright,
+                    viewport_size=(1280, 720),
+                    init_script="""
+                    Object.defineProperty(Storage.prototype, "getItem", {
+                        configurable: true,
+                        value() { throw new Error("storage read blocked"); }
+                    });
+                    Object.defineProperty(Storage.prototype, "setItem", {
+                        configurable: true,
+                        value() { throw new Error("storage write blocked"); }
+                    });
+                """,
                 )
+                page.goto(f"http://127.0.0.1:{bridge.server_port}/")
+
+                warning = page.locator("#storage-warning")
+                self.assertTrue(warning.is_visible())
+                self.assertIn("草稿没能保存", warning.text_content())
+                item = page.locator('[data-item-id="A1"]')
+                item.locator('input[value="Remove"]').check()
+                item.locator("textarea").fill("Still available for submission.")
+                self.assertTrue(warning.is_visible())
+                self.assertFalse(item.locator("textarea").is_disabled())
+
+                page.locator("#submit").click()
+                page.locator("#status").get_by_text("已收到").wait_for()
+                self.assertTrue(warning.is_visible())
+                self.assertTrue(item.locator("textarea").is_disabled())
+                browser.close()
+
+            self.assertTrue(receiver_thread.is_alive())
+            self.assertEqual(
+                json.loads(answers_path.read_text(encoding="utf-8"))["answers"][
+                    "A1"
+                ],
+                {"option": "Remove", "note": "Still available for submission."},
+            )

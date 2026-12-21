@@ -14,40 +14,33 @@ import test_decision_page as support
 decision_page = support.decision_page
 
 
+def receipt_page_data(test_case, answers):
+    page = decision_page.render_received_page(
+        support.valid_decisions(), answers, call_id="current-ask"
+    )
+    embedded = support.re.search(
+        r'<script id="decision-data" type="application/json">(.*?)</script>',
+        page,
+        support.re.DOTALL,
+    )
+    test_case.assertIsNotNone(embedded)
+    return page, json.loads(embedded.group(1))
+
+
 class DecisionReceiptTest(unittest.TestCase):
     def test_received_page_contains_marker_and_saved_answers(self):
         answers = {"A1": {"option": "Remove", "note": "用户写的说明。"}}
-
-        page = decision_page.render_received_page(
-            support.valid_decisions(), answers, call_id="current-ask"
-        )
+        page, page_data = receipt_page_data(self, answers)
 
         self.assertIn(
             '<meta name="decision-state" content="received">', page
         )
-        embedded = support.re.search(
-            r'<script id="decision-data" type="application/json">(.*?)</script>',
-            page,
-            support.re.DOTALL,
-        )
-        self.assertIsNotNone(embedded)
-        page_data = json.loads(embedded.group(1))
         self.assertEqual(page_data["answers"], answers)
 
     def test_received_page_carries_the_current_ask_id(self):
         answers = {"A1": {"option": "Remove", "note": "用户写的说明。"}}
-
-        page = decision_page.render_received_page(
-            support.valid_decisions(), answers, call_id="current-ask"
-        )
-
-        embedded = support.re.search(
-            r'<script id="decision-data" type="application/json">(.*?)</script>',
-            page,
-            support.re.DOTALL,
-        )
-        self.assertIsNotNone(embedded)
-        self.assertEqual(json.loads(embedded.group(1))["call_id"], "current-ask")
+        _, page_data = receipt_page_data(self, answers)
+        self.assertEqual(page_data["call_id"], "current-ask")
 
     def test_ask_serves_the_page_and_publishes_a_static_receipt(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:

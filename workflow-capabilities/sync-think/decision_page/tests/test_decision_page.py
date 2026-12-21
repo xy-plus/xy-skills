@@ -51,6 +51,15 @@ def valid_decisions():
     }
 
 
+def decision_files(directory, decisions_data=None):
+    decisions_path = directory / "decisions.json"
+    answers_path = directory / "answers.json"
+    if decisions_data is None:
+        decisions_data = valid_decisions()
+    decisions_path.write_text(json.dumps(decisions_data), encoding="utf-8")
+    return decisions_path, answers_path
+
+
 _MISSING = object()
 
 
@@ -319,9 +328,7 @@ def submit_ask_answer(test_case, call, socket_path, answers, expected_commands):
 
 def static_site_ask_fixture(directory, page_content):
     portal_script = directory / "portal.py"
-    decisions = directory / "decisions.json"
-    answers = directory / "answers.json"
-    decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+    decisions, answers = decision_files(directory)
     published = directory / "published" / "decision-test-old"
     published.mkdir(parents=True)
     (published / "index.html").write_text(page_content, encoding="utf-8")
@@ -334,10 +341,8 @@ def static_site_ask_fixture(directory, page_content):
 @contextmanager
 def mounted_background_decision_page(test_case):
     with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-        decisions = Path(temporary) / "decisions.json"
-        answers = Path(temporary) / "answers.json"
+        decisions, answers = decision_files(Path(temporary))
         call_log = Path(temporary) / "calls.json"
-        decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
         child_code = """
 import json
 import subprocess
@@ -401,6 +406,16 @@ raise SystemExit(decision_page.main(arguments, run, sys.stdout, sys.stderr))
 
 
 class DecisionPageCommandTest(unittest.TestCase):
+    def test_decisions_use_the_shared_json_shape_checker(self):
+        with patch.object(
+            decision_page,
+            "check_value",
+            wraps=decision_page.check_value,
+        ) as shared_check:
+            decision_page.validate_decisions(valid_decisions())
+
+        self.assertTrue(shared_check.called)
+
     def test_decision_list_with_duplicate_json_key_exits_two(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
             decisions = Path(temporary) / "decisions.json"
@@ -452,9 +467,9 @@ class DecisionPageCommandTest(unittest.TestCase):
         for decisions_data, expected in cases:
             with self.subTest(expected=expected):
                 with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-                    decisions = Path(temporary) / "decisions.json"
-                    answers = Path(temporary) / "answers.json"
-                    decisions.write_text(json.dumps(decisions_data), encoding="utf-8")
+                    decisions, answers = decision_files(
+                        Path(temporary), decisions_data
+                    )
                     code, _, stderr = run_ask(
                         decisions,
                         answers,
@@ -465,9 +480,7 @@ class DecisionPageCommandTest(unittest.TestCase):
 
     def test_existing_answers_exit_two_without_starting_platform(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            decisions = Path(temporary) / "decisions.json"
-            answers = Path(temporary) / "answers.json"
-            decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+            decisions, answers = decision_files(Path(temporary))
             answers.write_text("keep", encoding="utf-8")
             code, _, stderr = run_ask(
                 decisions,
@@ -481,9 +494,7 @@ class DecisionPageCommandTest(unittest.TestCase):
 
     def test_existing_broken_answer_symlink_exits_two_without_mounting(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            decisions = Path(temporary) / "decisions.json"
-            answers = Path(temporary) / "answers.json"
-            decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+            decisions, answers = decision_files(Path(temporary))
             answers.symlink_to(Path(temporary) / "missing-answer.json")
             calls = []
 
@@ -502,16 +513,13 @@ class DecisionPageCommandTest(unittest.TestCase):
             with self.subTest(failure=failure):
                 with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
                     directory = Path(temporary)
-                    decisions = directory / "decisions.json"
+                    decisions, _answers = decision_files(directory)
                     answers_parent = (
                         directory / "missing"
                         if failure == "missing-directory"
                         else directory
                     )
                     answers = answers_parent / "answers.json"
-                    decisions.write_text(
-                        json.dumps(valid_decisions()), encoding="utf-8"
-                    )
                     calls = []
 
                     def platform_runner(arguments):
@@ -584,9 +592,7 @@ class DecisionPageCommandTest(unittest.TestCase):
 
     def test_ask_rejects_invalid_and_oversized_submissions(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            decisions = Path(temporary) / "decisions.json"
-            answers = Path(temporary) / "answers.json"
-            decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+            decisions, answers = decision_files(Path(temporary))
 
             with running_ask(decisions, answers) as call:
                 self.assertTrue(call["mounted"].wait(3), call["stderr"].getvalue())
@@ -808,9 +814,7 @@ class DecisionPageCommandTest(unittest.TestCase):
 
     def test_mount_failure_cleans_only_a_mount_created_by_this_call(self):
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:
-            decisions = Path(temporary) / "decisions.json"
-            answers = Path(temporary) / "answers.json"
-            decisions.write_text(json.dumps(valid_decisions()), encoding="utf-8")
+            decisions, answers = decision_files(Path(temporary))
             portal = Path(temporary) / "portal.py"
             app_file = portal.parent / "apps" / "decision-test.caddy"
 
