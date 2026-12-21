@@ -30,11 +30,11 @@ description: 讨论、调查或可能改代码时使用的标准工作流程。
    | 注释和文档 | 复述代码、过时或说错、啰嗦、重复的说明；讲原因、约束、警告和用法的说明保留 |
    | 配置和依赖 | 没人读的配置项、没人用的开关、不再使用的依赖 |
 
-   功能图随同改动按 `xy-repo-map` 更新；新功能在同一次改动里登记。修改代码时通过 `xy-review` 的扫描检查改动与相关测试、文档，处理可修的命中。清单参照 [Fowler 代码坏味道](https://courses.cs.duke.edu/compsci308/spring23/resources/Code_Smells_Taxonomy.pdf)、[测试坏味道目录](https://test-smell-catalog.readthedocs.io/) 和 [Google 代码审查指南](https://google.github.io/eng-practices/review/reviewer/looking-for.html)。
+   功能图随改动按 `xy-repo-map` 更新，新功能在同一改动里登记。代码改动按 `xy-review` 扫描文件及相关测试、文档，并修复可改命中。清理清单参照 [Fowler 代码坏味道](https://courses.cs.duke.edu/compsci308/spring23/resources/Code_Smells_Taxonomy.pdf)、[测试坏味道目录](https://test-smell-catalog.readthedocs.io/) 和 [Google 代码审查指南](https://google.github.io/eng-practices/review/reviewer/looking-for.html)。
 
 3. **终审**：验收全过后更新到最新主分支，按 `xy-review` 两步法对整个改动做一次终审，送审时附上验收及其运行结果；主审和剃刀都通过才进入验证。终审报告放在工作流目录的 `code/`，按其规定的对象、组和轮次保存。
 
-4. **验证与收尾**：最终提交上没跑过验收就重跑，按 README 测试部分运行全套测试，核对功能图。按 `superpowers:verification-before-completion` 核实证据；终审、验收和全套测试都通过后，按 `xy-goal` 验收并更新产物指针。不出菜单、不等用户，按 `superpowers:finishing-a-development-branch` 的本地合并流程只快进合入已审查提交并推送，不能快进就回第 3 步。主检出由大家共用，不在那里跑测试。合入推送后，运行 `repo_map.py render --repo <仓根绝对路径> --since <合入前主线提交> --out <输出目录>`。标准输出有改动时，发布 `--as 当前`，向用户汇报链接和改动清单，并指出与 spec 计划不一致的地方；标准输出没有改动时不汇报图变化。每次合入推送后，对本次合入的每个有功能图的仓运行 `simplify.py start --repo <仓根> --since <合入前主线提交>`；功能图有改动时先出图发布，之后再运行 start；精简会话自己的合入后不再次触发。把 spec 中需要长期保留的结论、约束和实现经验写进维护中的代码注释或文档，避免 spec 删除后遗失。按 `xy-handoff` 收尾后台会话；每项验收或取消前，检查临时进程、配置、工作树和开放事项的使用关系。停止并清理独占资源；共享资源注明使用者，留给最后使用者收尾；长期保留的产物先移到长期位置并记录。删除工作树会一并删除其中被忽略的产物。
+4. **验证与收尾**：最终提交上没跑过验收就重跑，按 README 测试部分运行全套测试并核对功能图。按 `superpowers:verification-before-completion` 核实证据；终审、验收和全套测试都通过后，按 `xy-goal` 验收并更新产物指针。不出菜单、不等用户，按 `superpowers:finishing-a-development-branch` 的本地合并流程只快进合入已审查提交并推送；不能快进就回第 3 步。主检出由大家共用，不在那里跑测试。合入推送后按 `xy-repo-map` 出图；标准输出有登记改动才发布「当前」并汇报链接、改动清单和与 spec 的偏差。每次合入推送后，对本次合入的每个有功能图的仓运行 `simplify.py start --repo <仓根绝对路径> --since <合入前主线提交>`；图有改动时先发布，再运行 start；精简会话自己的合入后不再触发。把 spec 中要长期保留的结论、约束和经验写进维护中的代码或文档。按 `xy-handoff` 收尾后台会话；验收或取消前核对临时进程、配置、工作树和开放事项的使用关系。清理独占资源；共享资源注明使用者并留给最后使用者收尾。长期产物先移到长期位置并记录；删除工作树会一并删除其中被忽略的产物。
 
 ## 长期清理
 

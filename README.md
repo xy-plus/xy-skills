@@ -58,7 +58,7 @@ python3 -m pip install --user ruff==0.12.12
 }
 ```
 
-重启会话后先创建该根目录，再按 [xy-goal README](workflow-capabilities/xy-goal/README.md) 的安装步骤，将 `UserPromptSubmit` 与 `PostToolUse`（matcher `AskUserQuestion`）两个 hook 合并到全局 settings.json。hook 和命令都用 `--root "$RUNS_ROOT"`，不另设根目录。配置后，用户原话和选择题回答会自动记录，开契约时领取之前的消息。
+重启会话后创建该根目录；按 [xy-goal README](workflow-capabilities/xy-goal/README.md) 将 `UserPromptSubmit` 与 `PostToolUse`（matcher `AskUserQuestion`）两个 hook 合并到全局 settings.json。hook 和命令都用 `--root "$RUNS_ROOT"`，不另设根目录。之后原话和选择题回答会自动记录，开契约时领取之前的消息。
 
 ```bash
 mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT}"
@@ -88,15 +88,13 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 ## 仓库功能清单
 
-有功能图的仓库在 `repo-map/features/` 中为每个功能放一份 `<功能 id>.json`；有该目录时，AI 随代码改动维护功能图，不逐条审批。需要改图的任务把登记计划写进 spec 并作为验收；合入推送后运行 `repo_map.py render --repo <仓根绝对路径> --since <合入前主线提交> --out <输出目录>`；标准输出有改动时发布 `--as 当前`，向用户提供链接和改动清单，并指出与 spec 计划不一致之处；标准输出没有改动时不汇报图变化。格式、比较定义和命令见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
+功能图格式、维护、比较和发布流程见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
 
-看图只生成最新图：运行 `repo_map.py render --repo <仓根绝对路径> --since HEAD --out <输出目录>`，再运行 `publish --as 当前` 并提供链接。发布功能图需要 `web-portal`。精简记录写在仓内 `repo-map/simplified.json`，保存每个功能最近一次精简合入的提交号。
+看图只生成最新图：运行 `repo_map.py render --repo <仓根绝对路径> --since HEAD --out <输出目录>`，再运行 `publish --as 当前` 并提供链接。发布功能图需要 `web-portal`。
 
 精简命令、精简记录和 notes.json 说明格式见 [`repository-care/xy-cleanup/SKILL.md`](repository-care/xy-cleanup/SKILL.md)。
 
 ## 实际使用
-
-自动精简要删除某条规则或某段代码时，按下面这些记录找它在实际使用中被用到、被触发或防住故障的证据：
 
 | 记录 | 位置 | 看什么 |
 |---|---|---|
@@ -113,7 +111,7 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 ## 测试
 
-`unittest discover` 不会进入没有 `__init__.py` 的功能子目录，因此按每个含测试文件的目录分别运行；以后新增测试目录会自动加入。任一目录失败时循环立即返回非零状态。从仓库根目录运行：
+因 `unittest discover` 不会进入没有 `__init__.py` 的功能子目录，循环按含测试的目录运行；新增目录自动纳入，任一目录失败即退出。从仓库根目录运行：
 
 ```bash
 mapfile -t test_dirs < <(find . -path './.git' -prune -o -path './.worktrees' -prune -o -type f -name 'test_*.py' -printf '%h\n' | sort -u)
@@ -143,6 +141,6 @@ done
 
 路径缺失或浏览器不可用时测试失败，不跳过。
 
-格式检查通过不代表判断正确；修改 `workflow-capabilities/xy-review` 的主审、剃刀规则后，按 `workflow-capabilities/xy-review/review-misses.md` 对照。
+修改 `workflow-capabilities/xy-review` 的主审或剃刀规则后，按 `workflow-capabilities/xy-review/review-misses.md` 跑三个案例。
 
 分组目录或清理脚本路径变化后，部署时要重建个人技能软链、更新全局 `CLAUDE.md` 中的规则引入并重新安装用户级定时清理服务；只合并仓库提交不会更新这些仓外配置。
