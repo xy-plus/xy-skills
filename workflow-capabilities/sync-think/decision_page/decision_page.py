@@ -195,6 +195,23 @@ def _validate_compare(item_label, compare):
         previous_end = end_line
 
 
+def _validate_decision_item(item, item_label, item_ids):
+    item_id = item["id"]
+    options = item["options"]
+    if item_id in item_ids:
+        raise ValueError(f"{item_label}.id 重复：{item_id}")
+    item_ids.add(item_id)
+    if len(options) < 2:
+        raise ValueError(f"{item_label}.options 至少需要两个选项")
+    if len(set(options)) != len(options):
+        raise ValueError(f"{item_label}.options 不能重复")
+    if item["recommended"] not in options:
+        raise ValueError(f"{item_label}.recommended 必须是 options 中的选项")
+    _validate_compare(item_label, item["compare"])
+    if item["details"] is not None and not item["details"]["lines"]:
+        raise ValueError(f"{item_label}.details.lines 必须是非空字符串数组")
+
+
 def validate_decisions(value):
     """Validate the fixed shape, then check decision-only constraints."""
     shape_error = _decision_shape_error(value)
@@ -209,21 +226,9 @@ def validate_decisions(value):
         if not group["items"]:
             raise ValueError(f"{group_label}.items 必须至少包含一条")
         for item_index, item in enumerate(group["items"]):
-            item_label = f"{group_label}.items[{item_index}]"
-            item_id = item["id"]
-            options = item["options"]
-            if item_id in item_ids:
-                raise ValueError(f"{item_label}.id 重复：{item_id}")
-            item_ids.add(item_id)
-            if len(options) < 2:
-                raise ValueError(f"{item_label}.options 至少需要两个选项")
-            if len(set(options)) != len(options):
-                raise ValueError(f"{item_label}.options 不能重复")
-            if item["recommended"] not in options:
-                raise ValueError(f"{item_label}.recommended 必须是 options 中的选项")
-            _validate_compare(item_label, item["compare"])
-            if item["details"] is not None and not item["details"]["lines"]:
-                raise ValueError(f"{item_label}.details.lines 必须是非空字符串数组")
+            _validate_decision_item(
+                item, f"{group_label}.items[{item_index}]", item_ids
+            )
     return value
 
 
