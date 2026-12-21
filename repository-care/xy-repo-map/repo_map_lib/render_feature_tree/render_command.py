@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from json_for_html import json_for_html  # noqa: E402
 from ..git_repository import ArgumentError
+from .feature_changes import add_empty_comparison, compare_feature_map
 
 
 def require_empty_output_directory(output):
@@ -20,6 +21,7 @@ def write_map(data, directory):
     """Write the common map JSON and offline page into a checked output directory."""
     page_data = {
         "root": data["root"],
+        "comparison": data.get("comparison"),
         "features": {
             feature_id: {key: value for key, value in feature.items() if key != "files"}
             for feature_id, feature in data["features"].items()
@@ -40,7 +42,15 @@ def write_map(data, directory):
     return directory
 
 
-def render_repository(repository, output, build):
+def render_repository(repository, output, build, *, since=None, compare=False):
     """Build a repository map and write a page to an empty output directory."""
     directory = require_empty_output_directory(output)
-    return write_map(build(repository), directory)
+    data = build(repository)
+    if compare:
+        if since is None:
+            raise ArgumentError("render 必须显式提供 --since")
+        data = compare_feature_map(repository, since, data)
+    else:
+        data = add_empty_comparison(data)
+    write_map(data, directory)
+    return directory, data

@@ -29,7 +29,7 @@ class WorkspaceCycleTest(unittest.TestCase):
         root = read_feature_map(child)
         root["children"][0].update(directory="lib/part", items=[], children=[])
         root["children"].append(
-            feature("peer", "lib/peer", status="确认", children=[], items=[])
+            feature("peer", "lib/peer", children=[], items=[])
         )
         root["existing_cycle_imports"] = [
             {"from": "part", "to": "peer"},

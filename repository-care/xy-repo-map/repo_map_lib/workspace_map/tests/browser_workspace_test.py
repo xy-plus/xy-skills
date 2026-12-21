@@ -35,6 +35,12 @@ class BrowserWorkspaceTest(unittest.TestCase):
                 "箭头从上级指向子功能；圆越大，行数越多（含子功能）；颜色区分各仓。",
             )
             map_data = json.loads(page.locator("#map-data").text_content())
+            self.assertIsNone(map_data["comparison"])
+            self.assertTrue(
+                all(not feature["changes"] for feature in map_data["features"].values())
+            )
+            self.assertEqual(page.locator(".change-outline").count(), 0)
+            self.assertEqual(page.locator(".change-legend").count(), 0)
             features = map_data["features"]
             repository_roots = [
                 feature_id

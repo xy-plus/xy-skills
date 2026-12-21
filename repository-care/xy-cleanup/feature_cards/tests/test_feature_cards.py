@@ -109,6 +109,32 @@ class FeatureCardsTest(unittest.TestCase):
         )
         self.output = self.directory / "decisions.json"
 
+    def test_decision_page_omits_reason_status_and_items(self):
+        document = self._features()
+        pending = [document]
+        while pending:
+            feature_document = pending.pop()
+            feature_document["items"] = [
+                {"id": item["id"], "text": item["text"]}
+                for item in feature_document["items"]
+            ]
+            pending.extend(feature_document["children"])
+        document["children"][0]["items"] = [
+            {"id": "core", "text": "用户能取得 alpha 的结果。"}
+        ]
+        self._save_features(document)
+        self._commit_repository("去掉图上审批状态")
+
+        result = self.run_cards([card("alpha")], scope=("alpha",), review="全部")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        decision = self.first_decision_item()
+        rendered = "\n".join(decision["lines"] + decision["details"]["lines"])
+        self.assertIn("为什么\t让功能容易使用。", rendered)
+        self.assertNotIn("起草", rendered)
+        self.assertNotIn("等你拍板", rendered)
+        self.assertNotIn("用户能取得 alpha 的结果。", rendered)
+
     def write_cards(self, cards):
         paths = []
         for index, value in enumerate(cards):
@@ -443,11 +469,11 @@ class FeatureCardsTest(unittest.TestCase):
             ],
         )
 
-    def test_approved_draft_items_are_listed_after_front_lines_with_previous_wording(self):
+    def test_registered_items_are_not_repeated_on_the_decision_page(self):
         document = self._features()
         alpha = document["children"][0]
         alpha["items"].append(
-            {"id": "extra", "text": "提供 alpha 附加能力。", "status": "确认"}
+            {"id": "extra", "text": "提供 alpha 附加能力。"}
         )
         self._save_features(document)
         self._commit_repository("初始提交")
@@ -455,8 +481,6 @@ class FeatureCardsTest(unittest.TestCase):
         document = self._features()
         alpha = document["children"][0]
         alpha["items"][0]["text"] = "提供新版 alpha 功能。"
-        alpha["items"][0]["status"] = "起草"
-        alpha["items"][1]["status"] = "起草"
         self._save_features(document)
         self._commit_repository("更新 alpha 草稿")
 
@@ -475,22 +499,17 @@ class FeatureCardsTest(unittest.TestCase):
                 "要什么\t提供 alpha 功能。",
                 "谁在用\t现在有人用 alpha。",
                 "照建议会做\t删除旧 alpha 入口。",
-                "起草条目 core\t提供新版 alpha 功能。（原来：提供 alpha 功能。）",
-                "起草条目 extra\t提供 alpha 附加能力。",
             ],
         )
         self.assertEqual(item["details"]["title"], "细节：理由、依据 1 条")
-        self.assertNotIn("起草条目 core\t提供新版 alpha 功能。", item["details"]["lines"])
-        self.assertNotIn("起草条目 extra\t提供 alpha 附加能力。", item["details"]["lines"])
+        self.assertFalse(any("提供新版 alpha 功能" in line for line in item["details"]["lines"]))
+        self.assertFalse(any("提供 alpha 附加能力" in line for line in item["details"]["lines"]))
 
-    def test_approved_draft_reason_and_changes_are_in_the_details(self):
+    def test_changed_reason_and_changes_have_no_reason_status(self):
         self._commit_repository("初始提交")
         self._record_and_commit("全部", "认可全图")
         document = self._features()
-        document["children"][0]["why"] = {
-            "text": "alpha 让用户更快完成工作。",
-            "status": "起草",
-        }
+        document["children"][0]["why"] = "alpha 让用户更快完成工作。"
         self._save_features(document)
         self._commit_repository("改写 alpha 理由")
 
@@ -505,9 +524,9 @@ class FeatureCardsTest(unittest.TestCase):
         self.assertEqual(
             details,
             {
-                "title": "细节：理由（等你拍板）、变了什么 1 条、依据 1 条",
+                "title": "细节：理由、变了什么 1 条、依据 1 条",
                 "lines": [
-                    "为什么\talpha 让用户更快完成工作。（起草，等你拍板）",
+                    "为什么\talpha 让用户更快完成工作。",
                     "原来\t让功能容易使用。",
                     "变了什么\t改了 alpha 的实现。",
                     "在用的依据\tREADME 实际使用记录提到 alpha。",
@@ -515,16 +534,13 @@ class FeatureCardsTest(unittest.TestCase):
             },
         )
 
-    def test_unapproved_draft_items_are_folded_in_the_details(self):
+    def test_unapproved_items_are_not_listed_in_the_details(self):
         document = self._features()
         alpha = document["children"][0]
-        alpha["why"] = {
-            "text": "让 alpha 易于使用。",
-            "status": "起草",
-        }
+        alpha["why"] = "让 alpha 易于使用。"
         alpha["items"] = [
-            {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"},
-            {"id": "extra", "text": "提供 alpha 附加能力。", "status": "起草"},
+            {"id": "core", "text": "提供 alpha 核心能力。"},
+            {"id": "extra", "text": "提供 alpha 附加能力。"},
         ]
         self._save_features(document)
         self._commit_repository("起草 alpha 条目")
@@ -540,20 +556,18 @@ class FeatureCardsTest(unittest.TestCase):
         self.assertEqual(
             item["details"],
             {
-                "title": "细节：理由（等你拍板）、依据 1 条、起草条目 2 条",
+                "title": "细节：理由、依据 1 条",
                 "lines": [
-                    "为什么\t让 alpha 易于使用。（起草，等你拍板）",
+                    "为什么\t让 alpha 易于使用。",
                     "在用的依据\tREADME 实际使用记录提到 alpha。",
-                    "起草条目 core\t提供 alpha 核心能力。",
-                    "起草条目 extra\t提供 alpha 附加能力。",
                 ],
             },
         )
 
-    def test_front_contains_what_and_usage_without_unapproved_drafts(self):
+    def test_front_contains_what_and_usage_without_repeating_items(self):
         document = self._features()
         document["children"][0]["items"] = [
-            {"id": "core", "text": "起草中的 alpha 核心能力。", "status": "起草"}
+            {"id": "core", "text": "alpha 的核心能力。"}
         ]
         self._save_features(document)
         self._commit_repository("起草 alpha 条目")
@@ -566,17 +580,14 @@ class FeatureCardsTest(unittest.TestCase):
             item["lines"][:2],
             ["要什么\t提供 alpha 功能。", "谁在用\t现在有人用 alpha。"],
         )
-        self.assertNotIn("起草中的 alpha 核心能力。", "\n".join(item["lines"]))
+        self.assertNotIn("alpha 的核心能力。", "\n".join(item["lines"]))
 
     def test_details_summarize_and_list_card_evidence(self):
         document = self._features()
         alpha = document["children"][0]
-        alpha["why"] = {
-            "text": "让 alpha 有用。",
-            "status": "起草",
-        }
+        alpha["why"] = "让 alpha 有用。"
         alpha["items"] = [
-            {"id": "core", "text": "提供 alpha 核心能力。", "status": "起草"}
+            {"id": "core", "text": "提供 alpha 核心能力。"}
         ]
         self._save_features(document)
         self._commit_repository("起草 alpha 内容")
@@ -604,9 +615,9 @@ class FeatureCardsTest(unittest.TestCase):
         self.assertEqual(
             details,
             {
-                "title": "细节：理由（等你拍板）、依据 3 条、可减 12 行、风险 1 条、图上要改 1 处、TODO 大问题 1 条、起草条目 1 条",
+                "title": "细节：理由、依据 3 条、可减 12 行、风险 1 条、图上要改 1 处、TODO 大问题 1 条",
                 "lines": [
-                    "为什么\t让 alpha 有用。（起草，等你拍板）",
+                    "为什么\t让 alpha 有用。",
                     "在用的依据\t查值班配置。",
                     "没人用的依据\t查 README 和部署配置。",
                     "反查的依据\t检查本仓全部分支、tag、发布产物和说明，没有其他引用。",
@@ -614,7 +625,6 @@ class FeatureCardsTest(unittest.TestCase):
                     "风险\t旧用户可能还在用。",
                     "图上要改\t功能说明需要改。",
                     "TODO 大问题\t大问题还没解决。",
-                    "起草条目 core\t提供 alpha 核心能力。",
                 ],
             },
         )
@@ -828,16 +838,12 @@ class FeatureCardsTest(unittest.TestCase):
                 "id": "alpha-child",
                 "title": "Alpha 子功能",
                 "what": "提供 Alpha 子功能。",
-                "why": {
-                    "text": "让 Alpha 子功能容易使用。",
-                    "status": "确认",
-                },
+                "why": "让 Alpha 子功能容易使用。",
                 "directory": "alpha/child",
                 "items": [
                     {
                         "id": "core",
                         "text": "用户可以使用 Alpha 子功能。",
-                        "status": "确认",
                     }
                 ],
                 "children": [],

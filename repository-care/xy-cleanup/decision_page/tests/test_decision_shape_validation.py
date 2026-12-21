@@ -56,7 +56,7 @@ class DecisionShapeValidationTest(unittest.TestCase):
 
         decision = valid_decisions()
         decision["groups"][0]["items"][0]["details"] = {
-            "title": "起草条目 2 条",
+            "title": "补充条目 2 条",
             "lines": ["alpha：第一条。", "beta：第二条。"],
         }
         self.assertIs(decision_page.validate_decisions(decision), decision)

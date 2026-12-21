@@ -21,7 +21,7 @@ from repo_map_lib.map_data import build_map as derive_map  # noqa: E402
 
 
 def confirmed_feature(*args, **kwargs):
-    return feature(*args, status="确认", items=[], **kwargs)
+    return feature(*args, items=[], **kwargs)
 
 
 def confirmed_root(*, children, subrepositories, external_dependencies):
@@ -31,7 +31,6 @@ def confirmed_root(*, children, subrepositories, external_dependencies):
         subrepositories=subrepositories,
         external_dependencies=external_dependencies,
         children=children,
-        status="确认",
         items=[],
     )
 
@@ -56,6 +55,8 @@ class SkipPathsTest(unittest.TestCase):
                 "render",
                 "--repo",
                 str(repository),
+                "--since",
+                "HEAD",
                 "--out",
                 str(repository / "rendered"),
             ],

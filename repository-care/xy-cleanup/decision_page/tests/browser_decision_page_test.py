@@ -282,7 +282,7 @@ class DecisionPageBrowserTest(unittest.TestCase):
         disclosure = item.locator(".decision-details")
         self.assertFalse(disclosure.evaluate("element => element.open"))
         self.assertEqual(
-            disclosure.locator("summary").inner_text(), "起草条目 2 条"
+            disclosure.locator("summary").inner_text(), "补充条目 2 条"
         )
         self.assertFalse(disclosure.locator(".details-line").first.is_visible())
         disclosure.locator("summary").click()
@@ -532,7 +532,7 @@ class DecisionPageBrowserTest(unittest.TestCase):
             "draft-" * 80 + "<img src=x onerror=window.pwned=1>",
         ]
         decisions["groups"][0]["items"][0]["details"] = {
-            "title": "起草条目 2 条",
+            "title": "补充条目 2 条",
             "lines": details_lines,
         }
         with tempfile.TemporaryDirectory(prefix="d", dir="/tmp") as temporary:

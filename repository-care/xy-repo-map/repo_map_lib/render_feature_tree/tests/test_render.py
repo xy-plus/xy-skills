@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 import unittest
 
 from pathlib import Path
@@ -13,6 +14,7 @@ from map_fixture import (
     build_map,
     feature,
     make_repo,
+    map_command_arguments,
     root_feature as make_root_feature,
     run_map_command,
 )
@@ -34,7 +36,7 @@ class RenderTest(unittest.TestCase):
                 subrepositories=[],
                 external_dependencies=[],
                 children=[
-                    feature("alpha", "alpha", children=[], status="确认", items=[]),
+                    feature("alpha", "alpha", children=[], items=[]),
                     feature(
                         "branch",
                         "branch",
@@ -43,49 +45,169 @@ class RenderTest(unittest.TestCase):
                                 "approved",
                                 "branch/approved",
                                 children=[],
-                                status="确认",
                                 items=[],
                             ),
                             feature(
                                 "future",
                                 "branch/future",
-                                status="起草",
                                 items=[
                                     {
                                         "id": "draft-item",
                                         "text": "用户可以检查待确认的内容。",
-                                        "status": "起草",
                                     }
                                 ],
                                 children=[],
                             ),
                         ],
-                        status="确认",
                         items=[],
                     ),
                 ],
-                status="确认",
                 items=[],
             ),
         )
         self.output = self.repository.parent / "rendered"
+        subprocess.run(
+            ["git", "-C", str(self.repository), "config", "user.name", "Test"],
+            check=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.repository),
+                "config",
+                "user.email",
+                "test@example.com",
+            ],
+            check=True,
+        )
+        subprocess.run(["git", "-C", str(self.repository), "add", "-A"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repository), "commit", "-qm", "初始图"],
+            check=True,
+        )
 
-    def test_render_writes_map_data_and_a_self_contained_page(self):
-        result = run_map_command("render", self.repository, self.output)
+    def test_render_requires_a_comparison_commit(self):
+        arguments = map_command_arguments("render", self.repository)
+        arguments.extend(["--out", str(self.output)])
+        result = subprocess.run(
+            arguments,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("--since", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_render_records_an_empty_comparison_against_head(self):
+        result = run_map_command("render", self.repository, self.output, since="HEAD")
+
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         data = json.loads((self.output / "map-data.json").read_text(encoding="utf-8"))
-        self.assertEqual(data, build_map(self.repository))
+        self.assertEqual(data["comparison"]["since"], subprocess.run(
+            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip())
+        self.assertTrue(
+            all(not feature["changes"] for feature in data["features"].values())
+        )
+        self.assertIn("没有改动", result.stdout)
+
+    def test_render_rejects_an_unknown_comparison_commit(self):
+        result = run_map_command(
+            "render", self.repository, self.output, since="no-such-commit"
+        )
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("no-such-commit", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_status_only_format_migration_has_no_registered_changes(self):
+        feature_path = self.repository / "repo-map" / "features" / "alpha.json"
+        original = json.loads(feature_path.read_text(encoding="utf-8"))
+        historical = dict(original)
+        historical["why"] = {"text": original["why"], "status": "确认"}
+        historical["items"] = [
+            {"id": "result", "text": "用户能得到结果。", "status": "确认"}
+        ]
+        feature_path.write_text(
+            json.dumps(historical, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "-C", str(self.repository), "add", "-A"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repository), "commit", "-qm", "旧状态格式"],
+            check=True,
+        )
+        since = subprocess.run(
+            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        current = dict(original)
+        current["items"] = [{"id": "result", "text": "用户能得到结果。"}]
+        feature_path.write_text(
+            json.dumps(current, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        result = run_map_command("render", self.repository, self.output, since=since)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("没有改动", result.stdout)
+        data = json.loads((self.output / "map-data.json").read_text(encoding="utf-8"))
+        self.assertTrue(
+            all(not feature["changes"] for feature in data["features"].values())
+        )
+
+    def test_render_describes_wording_changes_in_shared_output(self):
+        since = subprocess.run(
+            ["git", "-C", str(self.repository), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        feature_path = self.repository / "repo-map" / "features" / "alpha.json"
+        feature_document = json.loads(feature_path.read_text(encoding="utf-8"))
+        feature_document["title"] = "Alpha 更新"
+        feature_document["items"] = [
+            {"id": "result", "text": "用户可以取得新版结果。"}
+        ]
+        feature_path.write_text(
+            json.dumps(feature_document, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        result = run_map_command("render", self.repository, self.output, since=since)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads((self.output / "map-data.json").read_text(encoding="utf-8"))
+        changes = data["features"]["alpha"]["changes"]
+        self.assertTrue(any("名称" in change for change in changes), changes)
+        self.assertTrue(any("条目" in change for change in changes), changes)
+        self.assertIn("Alpha 更新", result.stdout)
+        self.assertIn("名称", result.stdout)
+
+    def test_render_writes_map_data_and_a_self_contained_page(self):
+        result = run_map_command("render", self.repository, self.output, since="HEAD")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads((self.output / "map-data.json").read_text(encoding="utf-8"))
+        expected = build_map(self.repository)
+        expected["comparison"] = data["comparison"]
+        for feature in expected["features"].values():
+            feature["changes"] = []
+        self.assertEqual(data, expected)
         self.assertEqual(data["features"]["root"].get("items"), [])
         self.assertEqual(
             data["features"]["future"].get("items"),
-            [
-                {
-                    "id": "draft-item",
-                    "text": "用户可以检查待确认的内容。",
-                    "status": "起草",
-                }
-            ],
+            [{"id": "draft-item", "text": "用户可以检查待确认的内容。"}],
         )
+        self.assertNotIn('"status"', json.dumps(data, ensure_ascii=False))
         self.assertIsInstance(data["features"]["future"]["files"], list)
         self.assertNotIn("markers", data)
         page = (self.output / "index.html").read_text(encoding="utf-8")
@@ -105,16 +227,16 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("没细分到子功能的部分", page)
         self.assertNotIn("还没实现", page)
         self.assertNotIn("没归到功能的代码或测试", page)
-        self.assertNotRegex(page, r"等你拍板\s+\d+")
-        self.assertIn("你确认过", page)
-        self.assertIn("AI 起草 · 等你拍板", page)
+        self.assertNotIn("等你拍板", page)
+        self.assertNotIn("起草", page)
+        self.assertNotIn("你确认过", page)
         self.assertNotIn("原话：", page)
         self.assertNotIn("出处：", page)
 
     def test_render_does_not_write_a_page_when_the_feature_list_is_invalid(self):
         feature_path = self.repository / "repo-map" / "features" / "root.json"
         feature_path.write_text("{}", encoding="utf-8")
-        result = run_map_command("render", self.repository, self.output)
+        result = run_map_command("render", self.repository, self.output, since="HEAD")
         self.assertEqual(result.returncode, 1)
         self.assertFalse(self.output.exists())
 
@@ -122,7 +244,7 @@ class RenderTest(unittest.TestCase):
         self.output.mkdir()
         keep_file = self.output / "keep.txt"
         keep_file.write_text("keep", encoding="utf-8")
-        result = run_map_command("render", self.repository, self.output)
+        result = run_map_command("render", self.repository, self.output, since="HEAD")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("--out 必须不存在或为空", result.stdout + result.stderr)
         self.assertEqual(keep_file.read_text(encoding="utf-8"), "keep")

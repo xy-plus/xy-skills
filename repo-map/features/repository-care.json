@@ -2,10 +2,7 @@
   "id": "repository-care",
   "title": "收拾仓库",
   "what": "看清仓库里有哪些功能、各占多少，按我点的范围把多余的清掉。",
-  "why": {
-    "text": "AI 写的代码太多了，要能整理，让仓库干净。",
-    "status": "确认"
-  },
+  "why": "AI 写的代码太多了，要能整理，让仓库干净。",
   "directory": "repository-care",
   "items": [],
   "children": [

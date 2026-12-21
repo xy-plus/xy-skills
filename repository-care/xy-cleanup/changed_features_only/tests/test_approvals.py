@@ -114,29 +114,29 @@ class RegistrationComparisonTest(unittest.TestCase):
             "alpha",
         )
 
-    def test_legacy_approved_reasons_match_current_confirmed_reason(self):
+    def test_legacy_approved_reasons_match_current_reason_text(self):
         for source in ("原话", "确认"):
             with self.subTest(source=source):
                 self.assertFalse(
                     self.changed(
                         legacy_why("避免重复清扫。", source),
-                        {"text": "避免重复清扫。", "status": "确认"},
+                        "避免重复清扫。",
                     )
                 )
 
-    def test_legacy_draft_reason_matches_current_draft_reason(self):
+    def test_legacy_draft_reason_matches_current_reason_text(self):
         self.assertFalse(
             self.changed(
                 legacy_why("仍需用户决定。", "起草"),
-                {"text": "仍需用户决定。", "status": "起草"},
+                "仍需用户决定。",
             )
         )
 
-    def test_legacy_draft_to_current_confirmed_reason_is_a_change(self):
-        self.assertTrue(
+    def test_legacy_approval_status_change_is_not_a_wording_change(self):
+        self.assertFalse(
             self.changed(
                 legacy_why("仍需用户决定。", "起草"),
-                {"text": "仍需用户决定。", "status": "确认"},
+                "仍需用户决定。",
             )
         )
 
@@ -144,26 +144,34 @@ class RegistrationComparisonTest(unittest.TestCase):
         cases = (
             (
                 legacy_why("旧理由。", "确认"),
-                {"text": "新理由。", "status": "确认"},
+                "新理由。",
             ),
             (
                 {"text": "旧理由。", "status": "确认"},
-                {"text": "新理由。", "status": "确认"},
+                "新理由。",
             ),
         )
         for old_why, current_why in cases:
             with self.subTest(old_why=old_why):
                 self.assertTrue(self.changed(old_why, current_why))
 
-    def test_current_reason_shapes_keep_exact_comparison_behavior(self):
-        reason = {"text": "当前理由。", "status": "起草"}
-        self.assertFalse(self.changed(reason, {"text": "当前理由。", "status": "起草"}))
-        self.assertTrue(
-            self.changed(
-                reason,
-                {"text": "当前理由。", "status": "确认"},
-            )
+    def test_current_reason_text_is_compared(self):
+        self.assertFalse(self.changed("当前理由。", "当前理由。"))
+        self.assertTrue(self.changed("当前理由。", "新理由。"))
+
+    def test_approval_status_does_not_change_registered_wording(self):
+        old = registration_snapshot(
+            {"text": "功能可用。", "status": "确认"}
         )
+        old["features"]["alpha"]["items"] = [
+            {"id": "result", "text": "用户能完成目标。", "status": "确认"}
+        ]
+        current = registration_snapshot("功能可用。")
+        current["features"]["alpha"]["items"] = [
+            {"id": "result", "text": "用户能完成目标。"}
+        ]
+
+        self.assertFalse(_registration_changed(old, current, "alpha"))
 
 
 class ApprovalPlanTest(unittest.TestCase):
@@ -323,6 +331,12 @@ class ApprovalPlanTest(unittest.TestCase):
         untracked = self.plan()
         self.assertEqual(untracked.returncode, 0, untracked.stdout + untracked.stderr)
         self.assertEqual(untracked.stdout, "范围内没有变过的功能（范围内 3 个）\n")
+
+    def test_record_accepts_statusless_feature_text(self):
+        result = self.record(("alpha",))
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("已记录 1 个功能", result.stdout)
 
         (self.repository / "alpha" / "main.py").write_text(
             "value = 10\n", encoding="utf-8"
@@ -710,12 +724,7 @@ class ApprovalPlanTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("第一父链", result.stdout + result.stderr)
 
-    def test_reask_removes_old_approval_and_allows_draft_items(self):
-        document = self.features()
-        document["children"][0]["items"][0]["status"] = "起草"
-        self.save_features(document)
-        self.commit_changes("起草 alpha")
-
+    def test_reask_removes_old_approval(self):
         result = self.record(
             ("alpha",), choices={"alpha": "留，下次还问我"}
         )
@@ -815,7 +824,6 @@ class ApprovalPlanTest(unittest.TestCase):
         elif change == "beta-registration-draft":
             document = self.features(self.primary)
             document["children"][1]["items"][0]["text"] = "Beta 主线改过的要求。"
-            document["children"][1]["items"][0]["status"] = "起草"
             self.save_features(document, self.primary)
         elif change == "beta-rename":
             (self.primary / "beta" / "keep.py").write_text(
@@ -842,13 +850,7 @@ class ApprovalPlanTest(unittest.TestCase):
         run_git(self.primary, "switch", "--detach", self.plan_commit)
         run_git(self.primary, "branch", "-D", "mainline")
 
-    def test_record_rejects_drafts_and_old_features_argument(self):
-        document = self.features()
-        document["children"][0]["items"][0]["status"] = "起草"
-        self.save_features(document)
-        self.commit_changes("起草 alpha")
-
-        draft = self.record(("alpha",), title=self.title())
+    def test_record_rejects_old_features_argument(self):
         old_option = self.run_approvals(
             "record",
             "--repo",
@@ -857,24 +859,9 @@ class ApprovalPlanTest(unittest.TestCase):
             "alpha",
         )
 
-        self.assertEqual(draft.returncode, 1, draft.stdout + draft.stderr)
-        self.assertIn("仍是 起草", draft.stdout + draft.stderr)
         self.assertEqual(
             old_option.returncode, 2, old_option.stdout + old_option.stderr
         )
-
-    def test_record_rejects_a_draft_why_status(self):
-        document = self.features()
-        document["children"][0]["why"]["status"] = "起草"
-        self.save_features(document)
-        self.commit_changes("起草 alpha 理由")
-
-        result = self.record(("alpha",))
-
-        output = result.stdout + result.stderr
-        self.assertEqual(result.returncode, 1, output)
-        self.assertIn("why.status", output)
-        self.assertIn("仍是 起草", output)
 
     def test_scope_arguments_reject_duplicates_unknown_and_mixed_all(self):
         cases = (

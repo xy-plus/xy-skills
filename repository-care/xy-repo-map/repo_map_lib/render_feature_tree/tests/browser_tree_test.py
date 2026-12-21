@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import unittest
 
 from playwright.sync_api import sync_playwright
@@ -29,6 +30,29 @@ def _row_for_title(test_case, page, title):
     return matches[0]
 
 
+def _commit_fixture(repository):
+    subprocess.run(
+        ["git", "-C", str(repository), "config", "user.name", "Browser Test"],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repository),
+            "config",
+            "user.email",
+            "browser@example.test",
+        ],
+        check=True,
+    )
+    subprocess.run(["git", "-C", str(repository), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repository), "commit", "-qm", "初始功能图"],
+        check=True,
+    )
+
+
 def _make_rendered_tree(test_case):
     external_name = "external-" + "x" * 51
     payload = '</script><img src=x onerror="alert(1)">'
@@ -38,11 +62,7 @@ def _make_rendered_tree(test_case):
     future = feature(
         "future",
         "group/future",
-        status="起草",
-        items=[
-            {"id": "draft", "text": "待确认的条目。", "status": "起草"},
-            {"id": "confirmed", "text": "已确认的条目。", "status": "确认"},
-        ],
+        items=[{"id": "main", "text": "用户可以使用这个功能。"}],
         children=[],
     )
     future["what"] = payload
@@ -65,7 +85,7 @@ def _make_rendered_tree(test_case):
             subrepositories=[],
             external_dependencies=["Claude Code", external_name],
             children=[
-                feature("alpha", "alpha", children=[], status="确认", items=[]),
+                feature("alpha", "alpha", children=[], items=[]),
                 feature(
                     "group",
                     "group",
@@ -74,24 +94,20 @@ def _make_rendered_tree(test_case):
                             "ready",
                             "group/ready",
                             children=[],
-                            status="确认",
                             items=[],
                         ),
                         feature(
                             "consumer",
                             "group/consumer",
-                            status="确认",
                             children=[],
                             items=[],
                         ),
                         future,
                     ],
-                    status="确认",
                     items=[],
                 ),
-                feature("guide", "guide", children=[], status="确认", items=[]),
+                feature("guide", "guide", children=[], items=[]),
             ],
-            status="确认",
             items=[],
         ),
     )
@@ -99,8 +115,9 @@ def _make_rendered_tree(test_case):
         '["group/future/note.py"]\n',
         encoding="utf-8",
     )
+    _commit_fixture(repository)
     output = repository.parent / "rendered"
-    rendered = run_map_command("render", repository, output)
+    rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
     expected = json.loads((output / "map-data.json").read_text(encoding="utf-8"))
     test_case.assertEqual(
@@ -131,17 +148,55 @@ def _make_cycle_rendered_tree(test_case):
                 {"from": "beta", "to": "alpha"},
             ],
             children=[
-                feature("alpha", "alpha", children=[], status="确认", items=[]),
-                feature("beta", "beta", children=[], status="确认", items=[]),
+                feature("alpha", "alpha", children=[], items=[]),
+                feature("beta", "beta", children=[], items=[]),
             ],
-            status="确认",
             items=[],
         ),
     )
+    _commit_fixture(repository)
     output = repository.parent / "cycle-rendered"
-    rendered = run_map_command("render", repository, output)
+    rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
     return output
+
+
+def _make_changed_rendered_tree(test_case):
+    repository = make_repo(
+        test_case,
+        {
+            "README.md": "Root overview.\n",
+            "alpha/main.py": "value = 1\n",
+            "beta/main.py": "value = 2\n",
+        },
+        make_root_feature(
+            "root",
+            "",
+            subrepositories=[],
+            external_dependencies=[],
+            children=[
+                feature("alpha", "alpha", children=[], items=[]),
+                feature("beta", "beta", children=[], items=[]),
+            ],
+            items=[],
+        ),
+    )
+    _commit_fixture(repository)
+    since = subprocess.run(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    alpha_path = repository / "repo-map" / "features" / "alpha.json"
+    alpha = json.loads(alpha_path.read_text(encoding="utf-8"))
+    alpha["title"] = "Alpha 改名"
+    alpha["items"] = [{"id": "main", "text": "用户得到新版结果。"}]
+    alpha_path.write_text(json.dumps(alpha, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    output = repository.parent / "changed-rendered"
+    rendered = run_map_command("render", repository, output, since=since)
+    test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
+    return output, since
 
 
 def _make_greedy_layout_rendered_tree(test_case):
@@ -157,7 +212,6 @@ def _make_greedy_layout_rendered_tree(test_case):
                 feature(
                     f"{branch_id}-leaf-{leaf_index}",
                     directory,
-                    status="确认",
                     children=[],
                     items=[],
                 )
@@ -166,7 +220,6 @@ def _make_greedy_layout_rendered_tree(test_case):
             feature(
                 branch_id,
                 branch_id,
-                status="确认",
                 children=leaves,
                 items=[],
             )
@@ -177,15 +230,15 @@ def _make_greedy_layout_rendered_tree(test_case):
         make_root_feature(
             "root",
             "",
-            status="确认",
             children=children,
             items=[],
             subrepositories=[],
             external_dependencies=[],
         ),
     )
+    _commit_fixture(repository)
     output = repository.parent / "rendered"
-    rendered = run_map_command("render", repository, output)
+    rendered = run_map_command("render", repository, output, since="HEAD")
     test_case.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
     expected = json.loads((output / "map-data.json").read_text(encoding="utf-8"))
     return output, expected
@@ -198,6 +251,8 @@ def _assert_default_picture_view(test_case, page):
     test_case.assertEqual(text_button.get_attribute("aria-pressed"), "false")
     test_case.assertTrue(page.locator("#picture-view").is_visible())
     test_case.assertFalse(page.locator("#text-view").is_visible())
+    test_case.assertEqual(page.locator(".change-outline").count(), 0)
+    test_case.assertEqual(page.locator(".change-legend").count(), 0)
     page.wait_for_timeout(50)
     metrics = _picture_metrics(page)
     test_case.assertGreater(metrics["displayedWidth"], metrics["containerWidth"])
@@ -420,29 +475,8 @@ def _assert_picture_zoom_and_responsive_scaling(test_case, page):
     )
 
 
-def _assert_decision_filter_switches_to_text(test_case, page):
-    page.locator("#decision-filter").click()
-    test_case.assertTrue(page.locator("#text-view").is_visible())
-    test_case.assertEqual(
-        page.locator("#decision-filter").get_attribute("aria-pressed"), "true"
-    )
-    test_case.assertNotIn(
-        "Alpha",
-        page.locator(
-            ".feature-row:not([hidden]) .feature-title .title"
-        ).all_text_contents(),
-    )
-    page.get_by_role("button", name="图", exact=True).click()
-    test_case.assertEqual(
-        page.locator("#decision-filter").get_attribute("aria-pressed"), "false"
-    )
-    page.get_by_role("button", name="文字", exact=True).click()
-    test_case.assertEqual(
-        page.locator("#decision-filter").get_attribute("aria-pressed"), "false"
-    )
-
-
 def _assert_theme_and_tree_rows(test_case, page, expected, payload):
+    page.get_by_role("button", name="文字", exact=True).click()
     original_dark_preference = page.evaluate(
         "matchMedia('(prefers-color-scheme: dark)').matches"
     )
@@ -487,8 +521,7 @@ def _assert_theme_and_tree_rows(test_case, page, expected, payload):
 def _assert_root_rationale(test_case, page, root_feature):
     root_why = page.locator("#page-why")
     test_case.assertEqual(root_why.count(), 1)
-    test_case.assertIn(root_feature["why"]["text"], root_why.text_content())
-    test_case.assertEqual(root_why.locator(".status-label").text_content(), "你确认过")
+    test_case.assertIn(root_feature["why"], root_why.text_content())
     test_case.assertNotIn("用户说过的话。", root_why.text_content())
     test_case.assertNotIn("测试契约", root_why.text_content())
 
@@ -531,7 +564,6 @@ def _assert_usage_relations(test_case, page, expected):
     why_row = row("Consumer").locator(".why")
     test_case.assertEqual(why_row.evaluate("element => element.tagName"), "P")
     test_case.assertEqual(why_row.locator("strong").text_content(), "为什么：")
-    test_case.assertEqual(why_row.locator(".status-label").count(), 1)
 
 
 def _assert_line_summaries(test_case, page, expected):
@@ -571,44 +603,10 @@ def _assert_line_summaries(test_case, page, expected):
             for total in page.locator(".feature-total").all()
         )
     )
-    markers = page.locator("#marker-list").text_content()
-    test_case.assertNotIn("还没实现", markers)
-    test_case.assertNotIn("没归到功能的代码或测试", markers)
-    test_case.assertEqual(page.locator("#decision-filter").text_content(), "等你拍板")
-    test_case.assertNotRegex(markers, r"等你拍板\s+\d+")
-
-
-def _assert_decision_filter(test_case, page, expected):
-    button = page.locator("#decision-filter")
-    test_case.assertEqual(button.get_attribute("aria-pressed"), "false")
-    button.click()
-    test_case.assertEqual(button.get_attribute("aria-pressed"), "true")
-    visible = set(
-        page.locator(
-            ".feature-row:not([hidden]) .feature-title .title"
-        ).all_text_contents()
-    )
-    features = expected["features"]
-
-    def has_decision(feature_id):
-        data = features[feature_id]
-        return "等你拍板" in data["markers"] or any(
-            has_decision(child_id) for child_id in data["children"]
-        )
-
-    expected_visible = {
-        data["title"]
-        for feature_id, data in features.items()
-        if feature_id != expected["root"] and has_decision(feature_id)
-    }
-    test_case.assertEqual(visible, expected_visible)
-    test_case.assertGreater(page.locator(".own-summary:visible").count(), 0)
-    group_section = _row_for_title(test_case, page, "Group").locator(
-        "xpath=ancestor::section[1]"
-    )
-    test_case.assertTrue(group_section.locator(".own-summary").is_visible())
-    button.click()
-    test_case.assertEqual(button.get_attribute("aria-pressed"), "false")
+    page_text = page.locator("body").inner_text()
+    test_case.assertNotIn("等你拍板", page_text)
+    test_case.assertNotIn("起草", page_text)
+    test_case.assertEqual(page.locator("#decision-filter").count(), 0)
 
 
 def _assert_details(test_case, page, root_feature):
@@ -627,9 +625,7 @@ def _assert_details(test_case, page, root_feature):
 
     _row_for_title(test_case, page, "Guide").locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
-    test_case.assertEqual(
-        panel.locator(".why-detail-body .status-label").text_content(), "你确认过"
-    )
+    test_case.assertEqual(panel.locator(".why-detail-body").text_content(), "让功能容易使用。")
     test_case.assertEqual(panel.locator("blockquote").count(), 0)
     test_case.assertNotIn("来源：", panel.inner_text())
     test_case.assertNotIn("确认来历：", panel.inner_text())
@@ -642,28 +638,19 @@ def _assert_details(test_case, page, root_feature):
 
     _row_for_title(test_case, page, "Consumer").locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
-    test_case.assertEqual(
-        panel.locator(".why-detail-body .status-label").text_content(), "你确认过"
-    )
     test_case.assertNotIn("本次回答", panel.inner_text())
     test_case.assertEqual(panel.locator("blockquote").count(), 0)
 
     future = _row_for_title(test_case, page, "Future")
     future.locator(".feature-title").click()
     test_case.assertNotIn("出处", panel.locator("h3").all_text_contents())
-    test_case.assertEqual(
-        panel.locator(".why-detail-body .status-label").text_content(),
-        "AI 起草 · 等你拍板",
-    )
+    test_case.assertEqual(panel.locator(".why-detail-body").text_content(), "让功能容易使用。")
     test_case.assertNotIn("来源：", panel.inner_text())
     future.locator(".feature-title").click()
     items = page.locator(".detail-panel .items-list")
     test_case.assertEqual(
         items.locator(".item-text").all_inner_texts(),
-        ["待确认的条目。", "已确认的条目。"],
-    )
-    test_case.assertEqual(
-        items.locator(".status-label.draft").all_inner_texts(), ["等你拍板"]
+        ["用户可以使用这个功能。"],
     )
 
 
@@ -701,6 +688,49 @@ def _assert_phone_layout(test_case, page):
 
 
 class BrowserTreeTest(unittest.TestCase):
+    def test_changed_feature_is_circled_listed_and_visible_on_open(self):
+        executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
+        self.assertTrue(
+            executable, "XY_REPO_MAP_CHROMIUM must name the Chromium executable"
+        )
+        output, since = _make_changed_rendered_tree(self)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(
+                executable_path=executable, headless=True
+            )
+            page = browser.new_page()
+            for width in (1440, 390):
+                with self.subTest(width=width):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    page.goto((output / "index.html").as_uri())
+                    alpha = page.locator('.picture-node[data-feature-id="alpha"]')
+                    self.assertEqual(alpha.locator(".change-outline").count(), 1)
+                    self.assertEqual(alpha.locator(".cycle-outline").count(), 0)
+                    self.assertEqual(
+                        page.locator(".change-legend").text_content(),
+                        f"改动（相对 {since[:7]}，实线圈）",
+                    )
+                    visible = page.evaluate(
+                        """() => {
+                          const node = document.querySelector('.picture-node[data-feature-id="alpha"]')
+                            .getBoundingClientRect();
+                          const view = document.querySelector('#picture-scroll').getBoundingClientRect();
+                          return node.left >= view.left && node.right <= view.right;
+                        }"""
+                    )
+                    self.assertTrue(visible)
+                    self.assertLessEqual(
+                        page.evaluate("document.documentElement.scrollWidth"),
+                        page.evaluate("window.innerWidth"),
+                    )
+
+                    page.get_by_role("button", name="文字", exact=True).click()
+                    alpha_row = _row_for_title(self, page, "Alpha 改名")
+                    self.assertIn("changed", alpha_row.get_attribute("class"))
+                    self.assertIn("名称", alpha_row.locator(".change-list").inner_text())
+                    self.assertIn("条目", alpha_row.locator(".change-list").inner_text())
+            browser.close()
+
     def test_cycle_marker_is_visible_in_both_views_and_details_link_to_members(self):
         executable = os.environ.get("XY_REPO_MAP_CHROMIUM")
         self.assertTrue(
@@ -839,10 +869,6 @@ class BrowserTreeTest(unittest.TestCase):
                     lambda: _assert_picture_zoom_and_responsive_scaling(self, page),
                 ),
                 (
-                    "decision filter switches to text view",
-                    lambda: _assert_decision_filter_switches_to_text(self, page),
-                ),
-                (
                     "tree text, expansion, and theme",
                     lambda: _assert_theme_and_tree_rows(self, page, expected, payload),
                 ),
@@ -852,11 +878,7 @@ class BrowserTreeTest(unittest.TestCase):
                     lambda: _assert_usage_relations(self, page, expected),
                 ),
                 ("line totals", lambda: _assert_line_summaries(self, page, expected)),
-                (
-                    "decision filter and own summary",
-                    lambda: _assert_decision_filter(self, page, expected),
-                ),
-                ("details and draft items", lambda: _assert_details(self, page, root)),
+                ("details and items", lambda: _assert_details(self, page, root)),
                 ("phone viewport", lambda: _assert_phone_layout(self, page)),
             )
             for label, check in checks:

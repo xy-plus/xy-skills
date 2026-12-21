@@ -57,7 +57,7 @@ class FeatureRequirementsTest(unittest.TestCase):
                 self.assertEqual(len(containing), 1)
                 self.assertIn(old_text, containing[0])
 
-    def test_primary_checkout_requirements_are_drafted_in_both_features(self):
+    def test_primary_checkout_requirements_have_no_approval_fields(self):
         cards = self.items["feature-cards"]
         approvals = self.items["changed-features-only"]
         expected = {
@@ -76,7 +76,7 @@ class FeatureRequirementsTest(unittest.TestCase):
                     item = actual[feature_id].get(item_id)
                     self.assertIsNotNone(item)
                     self.assertEqual(item["text"], text)
-                    self.assertEqual(item["status"], "起草")
+                    self.assertEqual(set(item), {"id", "text"})
 
 
 if __name__ == "__main__":

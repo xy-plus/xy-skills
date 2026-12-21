@@ -8,13 +8,11 @@ import map_fixture  # noqa: E402
 
 
 def confirmed_feature(*args, **kwargs):
-    kwargs.setdefault("status", "确认")
     kwargs.setdefault("items", [])
     return map_fixture.feature(*args, **kwargs)
 
 
 def confirmed_root_feature(*args, **kwargs):
-    kwargs.setdefault("status", "确认")
     kwargs.setdefault("items", [])
     return map_fixture.root_feature(*args, **kwargs)
 
@@ -80,9 +78,43 @@ class FeatureCheckBase(unittest.TestCase):
 
 
 class FeatureCheckTest(FeatureCheckBase):
-    def test_accepts_why_with_only_text_and_status(self):
+    def test_accepts_why_text_and_items_without_approval_fields(self):
         root = map_fixture.empty_root_feature()
-        root["why"] = {"text": "供校验的理由。", "status": "确认"}
+        root["why"] = "让功能容易使用。"
+        root["items"] = [{"id": "result", "text": "用户能完成目标。"}]
+        self.set_features(root)
+
+        result = self.check()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_rejects_item_approval_status(self):
+        root = map_fixture.empty_root_feature()
+        root["items"] = [
+            {"id": "result", "text": "用户能完成目标。", "status": "确认"}
+        ]
+        self.set_features(root)
+
+        result = self.check()
+        output = result.stdout + result.stderr
+
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("功能 root 的 items[0]有多余键 status", output)
+
+    def test_rejects_reason_object(self):
+        root = map_fixture.empty_root_feature()
+        root["why"] = {"text": "让功能容易使用。", "status": "确认"}
+        self.set_features(root)
+
+        result = self.check()
+        output = result.stdout + result.stderr
+
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("功能 root 的 why 必须是非空字符串", output)
+
+    def test_accepts_a_nonempty_reason_string(self):
+        root = map_fixture.empty_root_feature()
+        root["why"] = "供校验的理由。"
         self.set_features(root)
 
         result = self.check()
@@ -103,7 +135,7 @@ class FeatureCheckTest(FeatureCheckBase):
         output = result.stdout + result.stderr
 
         self.assertEqual(result.returncode, 1, output)
-        self.assertIn("why 有多余键", output)
+        self.assertIn("why 必须是非空字符串", output)
 
     def test_used_by_repositories_is_optional_on_the_root(self):
         result = self.check()
@@ -158,7 +190,6 @@ class FeatureCheckTest(FeatureCheckBase):
             subrepositories=[],
             external_dependencies=[],
             children=[],
-            status="确认",
             items=[],
         )
         child["used_by_repositories"] = []
@@ -168,7 +199,6 @@ class FeatureCheckTest(FeatureCheckBase):
             children=[child],
             subrepositories=[],
             external_dependencies=[],
-            status="确认",
             items=[],
         )
         root["legacy"] = "旧字段"
@@ -238,7 +268,6 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["sub"],
                 external_dependencies=[],
                 children=[],
-                status="确认",
                 items=[],
             )
         )
@@ -259,7 +288,6 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["quant-deep"],
                 external_dependencies=[],
                 children=[],
-                status="确认",
                 items=[],
             )
         )
@@ -311,7 +339,6 @@ class FeatureCheckTest(FeatureCheckBase):
                         subrepositories=[],
                         external_dependencies=external_dependencies,
                         children=[],
-                        status="确认",
                         items=[],
                     )
                 )
@@ -352,7 +379,6 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["tracked", "ordinary", "visible"],
                 external_dependencies=[],
                 children=[],
-                status="确认",
                 items=[],
             )
         )
@@ -376,7 +402,6 @@ class FeatureCheckTest(FeatureCheckBase):
                 subrepositories=["linked"],
                 external_dependencies=[],
                 children=[],
-                status="确认",
                 items=[],
             )
         )
@@ -452,7 +477,7 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertIn("功能 root 缺少键 items", result.stdout + result.stderr)
 
         self.write("pkg/item.py", "value = 1\n")
-        child = map_fixture.feature("child", "pkg", items=[], children=[], status="确认")
+        child = map_fixture.feature("child", "pkg", items=[], children=[])
         del child["items"]
         root = confirmed_root_feature(
             "root",
@@ -461,7 +486,6 @@ class FeatureCheckTest(FeatureCheckBase):
             external_dependencies=[],
             children=[child],
             items=[],
-            status="确认",
         )
         self.set_features(root)
         result = self.check()
@@ -497,15 +521,14 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_rejects_missing_or_extra_item_keys(self):
         cases = [
             (
-                [{"id": "core", "text": "输出正确结果。"}],
-                ("功能 root 的 items[0]", "缺少键 status"),
+                [{"text": "输出正确结果。"}],
+                ("功能 root 的 items[0]", "缺少键 id"),
             ),
             (
                 [
                     {
                         "id": "core",
                         "text": "输出正确结果。",
-                        "status": "确认",
                         "extra": True,
                     }
                 ],
@@ -519,13 +542,13 @@ class FeatureCheckTest(FeatureCheckBase):
     def test_rejects_invalid_or_duplicate_item_ids(self):
         cases = [
             (
-                [{"id": "Bad_ID", "text": "输出正确结果。", "status": "确认"}],
+                [{"id": "Bad_ID", "text": "输出正确结果。"}],
                 ("功能 root", "items[0].id"),
             ),
             (
                 [
-                    {"id": "same", "text": "输出正确结果。", "status": "确认"},
-                    {"id": "same", "text": "输出其他结果。", "status": "确认"},
+                    {"id": "same", "text": "输出正确结果。"},
+                    {"id": "same", "text": "输出其他结果。"},
                 ],
                 ("功能 root", "条目 id 重复"),
             ),
@@ -547,27 +570,13 @@ class FeatureCheckTest(FeatureCheckBase):
         for text in cases:
             with self.subTest(text=text):
                 self.assert_invalid_items(
-                    [{"id": "core", "status": "确认", "text": text}],
+                    [{"id": "core", "text": text}],
                     ("功能 root 的 items[0]", "items[0].text"),
                 )
 
-    def test_rejects_item_status_outside_confirmed_or_draft(self):
-        root = confirmed_root_feature(
-            "root",
-            "",
-            subrepositories=[],
-            external_dependencies=[],
-            items=[{"id": "core", "text": "输出正确结果。", "status": "待定"}],
-            children=[],
-        )
-        self.set_features(root)
-        result = self.check()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("功能 root 的 items[0].status", result.stdout + result.stderr)
-
     def test_accepts_valid_items_with_repeated_ids_on_different_features(self):
         self.write("pkg/item.py", "value = 1\n")
-        item = {"id": "core", "text": "输出正确结果。", "status": "确认"}
+        item = {"id": "core", "text": "输出正确结果。"}
         root = confirmed_root_feature(
             "root",
             "",
@@ -611,34 +620,16 @@ class FeatureCheckTest(FeatureCheckBase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("same", result.stdout + result.stderr)
 
-    def test_accepts_only_valid_why_statuses(self):
-        for status in ("确认", "起草"):
-            with self.subTest(status=status):
-                self.set_features(
-                    map_fixture.root_feature(
-                        "root",
-                        "",
-                        subrepositories=[],
-                        external_dependencies=[],
-                        status=status,
-                        children=[],
-                        items=[],
-                    )
-                )
-                result = self.check()
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertEqual(result.stdout, "功能清单检查通过\n")
-
-    def test_rejects_invalid_why_statuses(self):
-        for status in ("原话", "草稿", "", None, 1):
-            with self.subTest(status=status):
+    def test_rejects_empty_or_non_string_reasons(self):
+        for why in ("", " \t", None, 1, {"text": "理由"}):
+            with self.subTest(why=why):
                 root = map_fixture.empty_root_feature()
-                root["why"]["status"] = status
+                root["why"] = why
                 self.set_features(root)
                 result = self.check()
                 output = result.stdout + result.stderr
                 self.assertEqual(result.returncode, 1, output)
-                self.assertIn("why.status 只能是 确认、起草", output)
+                self.assertIn("why 必须是非空字符串", output)
                 self.assertNotIn("Traceback", output)
 
     def test_requires_the_root_to_cover_the_repository(self):

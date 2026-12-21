@@ -27,6 +27,7 @@ from repo_map_lib.validate_feature_list.features import (  # noqa: E402
     features_by_id,
     load_features_at_commit,
 )
+from repo_map_lib.registration_comparison import why_text  # noqa: E402
 
 
 CARD_SHAPE = {
@@ -185,39 +186,11 @@ def _load_previous_features(repository, commit):
         ) from error
 
 
-def _reason_detail_lines(feature, previous_feature, *, unapproved):
-    lines = []
-    why = feature["why"]
-    why_text = why["text"]
-    if why["status"] == "起草":
-        why_text += "（起草，等你拍板）"
-    lines.append(f"为什么\t{why_text}")
-    if not unapproved and why["status"] == "起草":
-        previous_why = previous_feature.get("why") if previous_feature else None
-        if isinstance(previous_why, dict) and previous_why.get("text") != why["text"]:
-            lines.append(f"原来\t{previous_why['text']}")
-    return lines
-
-
-def _draft_item_lines(feature, previous_feature):
-    lines = []
-    previous_items = (
-        {
-            item["id"]: item
-            for item in previous_feature.get("items", [])
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-        }
-        if previous_feature
-        else {}
-    )
-    for item in feature["items"]:
-        if item["status"] != "起草":
-            continue
-        text = f"起草条目 {item['id']}\t{item['text']}"
-        previous = previous_items.get(item["id"])
-        if previous is not None and previous.get("text") != item["text"]:
-            text += f"（原来：{previous['text']}）"
-        lines.append(text)
+def _reason_detail_lines(feature, previous_feature):
+    lines = [f"为什么\t{feature['why']}"]
+    previous_why = why_text(previous_feature.get("why")) if previous_feature else None
+    if previous_why is not None and previous_why != feature["why"]:
+        lines.append(f"原来\t{previous_why}")
     return lines
 
 
@@ -302,10 +275,8 @@ def _detail_card_lines(card):
     return lines
 
 
-def _details_title(feature, card, *, unapproved, draft_items):
-    title_parts = [
-        "理由（等你拍板）" if feature["why"]["status"] == "起草" else "理由"
-    ]
+def _details_title(card, *, unapproved):
+    title_parts = ["理由"]
     if not unapproved and card["changed"]:
         title_parts.append(f"变了什么 {len(card['changed'])} 条")
     evidence_count = len(card["used"]) + 2 * len(card["unused"])
@@ -320,8 +291,6 @@ def _details_title(feature, card, *, unapproved, draft_items):
         title_parts.append(f"图上要改 {len(card['map_issues'])} 处")
     if card["todo"]:
         title_parts.append(f"TODO 大问题 {len(card['todo'])} 条")
-    if unapproved and draft_items:
-        title_parts.append(f"起草条目 {len(draft_items)} 条")
     return "细节：" + "、".join(title_parts)
 
 
@@ -331,7 +300,6 @@ def _decision_item(feature_id, card, context):
     title = _feature_title(feature_id, features)
     previous_feature = context.previous_features.get(feature_id)
     unapproved = context.commits[feature_id] == "无"
-    draft_items = _draft_item_lines(feature, previous_feature)
     lines = [f"要什么\t{feature['what']}"]
     if not unapproved and previous_feature is not None:
         previous_what = previous_feature.get("what")
@@ -355,23 +323,14 @@ def _decision_item(feature_id, card, context):
         )
     lines.extend(_front_card_lines(card, features))
     lines.extend(_item_change_lines(feature, previous_feature, card))
-    if not unapproved:
-        lines.extend(draft_items)
     detail_lines = _reason_detail_lines(
-        feature, previous_feature, unapproved=unapproved
+        feature, previous_feature
     )
     if not unapproved:
         detail_lines.extend(f"变了什么\t{value}" for value in card["changed"])
     detail_lines.extend(_detail_card_lines(card))
-    if unapproved:
-        detail_lines.extend(draft_items)
     details = {
-        "title": _details_title(
-            feature,
-            card,
-            unapproved=unapproved,
-            draft_items=draft_items,
-        ),
+        "title": _details_title(card, unapproved=unapproved),
         "lines": detail_lines,
     }
     options = list(COMMON_OPTIONS)
@@ -571,7 +530,7 @@ def build_decisions(plan, cards):
         "intro": [
             first_intro,
             "每个功能选一项；写了备注就以备注为准。",
-            "选「照建议」「留」「按我写的改」都表示认可这张卡片上的「要什么」、理由和起草条目，收在细节里的也算；不对的地方写进备注。",
+            "选择「照建议」「留」或「按我写的改」时，按所选项决定功能处理方式；不对的地方写进备注。",
             "「留，下次还问我」不算认可，下次清扫会再出卡片。",
             "「留」不动代码、测试、文档和 TODO；「不要这个功能」连图上的登记一起删，只有没有子功能的功能能选。",
         ],

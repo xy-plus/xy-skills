@@ -39,6 +39,7 @@ from repo_map_lib.git_repository import (  # noqa: E402
     tracked_paths,
 )
 from repo_map_lib.map_data import build_map  # noqa: E402
+from repo_map_lib.registration_comparison import item_texts, why_text  # noqa: E402
 from repo_map_lib.skip_paths.skip_paths import read_skip_paths  # noqa: E402
 
 
@@ -251,17 +252,6 @@ def _current_snapshot(data, values):
     }
 
 
-def _why_comparison_key(why):
-    # 认可提交在迁移前，Git 历史不能改，所以比较时要换算。
-    # 当前清单仍只由校验器接受 {text, status}。
-    if not isinstance(why, dict):
-        return why, None
-    status = why.get("status")
-    if "status" not in why:
-        status = "起草" if why.get("source") == "起草" else "确认"
-    return why.get("text"), status
-
-
 def _registration_changed(old_snapshot, current_snapshot, feature_id):
     old_features = old_snapshot["features"]
     current_features = current_snapshot["features"]
@@ -269,12 +259,11 @@ def _registration_changed(old_snapshot, current_snapshot, feature_id):
         return True
     old = old_features[feature_id]
     current = current_features[feature_id]
-    keys = ("title", "what", "items")
-    if any(old.get(key) != current.get(key) for key in keys):
+    if any(old.get(key) != current.get(key) for key in ("title", "what")):
         return True
-    if _why_comparison_key(old.get("why")) != _why_comparison_key(
-        current.get("why")
-    ):
+    if why_text(old.get("why")) != why_text(current.get("why")):
+        return True
+    if item_texts(old.get("items")) != item_texts(current.get("items")):
         return True
     if feature_id == current_snapshot["root"]:
         root_keys = ("subrepositories", "external_dependencies")
@@ -875,19 +864,6 @@ def _validate_record_features(inputs):
         to_record + reask,
         inputs.plan_commit,
     )
-    drafts = [
-        feature_id
-        for feature_id in to_record
-        if inputs.values[feature_id]["why"]["status"] == "起草"
-        or any(
-            item["status"] == "起草" for item in inputs.values[feature_id]["items"]
-        )
-    ]
-    if drafts:
-        raise ValueError(
-            "拒绝记录：这些功能的 why.status 或 items.status 仍是 起草："
-            + ", ".join(drafts)
-        )
     return RecordSelection(to_record, reask, defer_from_mainline)
 
 

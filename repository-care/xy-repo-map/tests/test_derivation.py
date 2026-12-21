@@ -21,14 +21,13 @@ from map_fixture import (  # noqa: E402
 import repo_map_lib.map_data as map_data  # noqa: E402
 
 
-def child_tree(children, *, status="确认", items=None):
+def child_tree(children, *, items=None):
     return make_root_feature(
         "root",
         "",
         subrepositories=[],
         external_dependencies=[],
         children=children,
-        status=status,
         items=[] if items is None else items,
     )
 
@@ -38,7 +37,6 @@ def confirmed_feature(feature_id, directory, *, children, items=None):
         feature_id,
         directory,
         children=children,
-        status="确认",
         items=[] if items is None else items,
     )
 
@@ -82,7 +80,7 @@ def build_map_with_sources(repository):
 
 
 class DerivationTest(unittest.TestCase):
-    def test_map_data_keeps_reason_approval_status_and_marks_drafts(self):
+    def test_map_data_keeps_plain_reason_and_has_no_approval_markers(self):
         repository = make_repo(
             self,
             {"README.md": "仓库说明。\n", "pkg/main.py": "value = 1\n"},
@@ -92,7 +90,6 @@ class DerivationTest(unittest.TestCase):
                         "package",
                         "pkg",
                         children=[],
-                        status="起草",
                         items=[],
                     )
                 ]
@@ -101,11 +98,8 @@ class DerivationTest(unittest.TestCase):
 
         data = build_map(repository)
 
-        self.assertEqual(
-            data["features"]["package"]["why"],
-            {"text": "让功能容易使用。", "status": "起草"},
-        )
-        self.assertIn("等你拍板", data["features"]["package"]["markers"])
+        self.assertEqual(data["features"]["package"]["why"], "让功能容易使用。")
+        self.assertNotIn("markers", data["features"]["package"])
 
     def test_nested_feature_totals_include_each_child(self):
         repository = make_repo(
@@ -188,10 +182,9 @@ class DerivationTest(unittest.TestCase):
                     "web-portal",
                 ],
                 children=[
-                    feature("code", "src", children=[], status="确认", items=[]),
-                    feature("guide", "docs", children=[], status="确认", items=[]),
+                    feature("code", "src", children=[], items=[]),
+                    feature("guide", "docs", children=[], items=[]),
                 ],
-                status="确认",
                 items=[],
             ),
         )
@@ -221,7 +214,6 @@ class DerivationTest(unittest.TestCase):
                 subrepositories=[],
                 external_dependencies=["web-portal"],
                 children=[],
-                status="确认",
                 items=[],
             ),
         )
@@ -342,8 +334,8 @@ class DerivationTest(unittest.TestCase):
             },
             child_tree(
                 [
-                    feature("alpha", "alpha", children=[], status="确认", items=[]),
-                    feature("beta", "beta", children=[], status="确认", items=[]),
+                    feature("alpha", "alpha", children=[], items=[]),
+                    feature("beta", "beta", children=[], items=[]),
                 ]
             ),
         )
@@ -441,7 +433,7 @@ class DerivationTest(unittest.TestCase):
                 "pkg/two.py": "two = 2\n",
             },
             child_tree(
-                [feature("package", "pkg", children=[], status="确认", items=[])]
+                [feature("package", "pkg", children=[], items=[])]
             ),
         )
         data = build_map(repository)
@@ -463,10 +455,9 @@ class DerivationTest(unittest.TestCase):
             "package",
             "pkg",
             children=[
-                feature("alpha", "pkg/alpha", children=[], status="确认", items=[]),
-                feature("beta", "pkg/beta", children=[], status="确认", items=[]),
+                feature("alpha", "pkg/alpha", children=[], items=[]),
+                feature("beta", "pkg/beta", children=[], items=[]),
             ],
-            status="确认",
             items=[],
         )
         repository = make_repo(
@@ -502,10 +493,10 @@ class DerivationTest(unittest.TestCase):
             child_tree(
                 [
                     feature(
-                        "source", "pkg/source", children=[], status="确认", items=[]
+                        "source", "pkg/source", children=[], items=[]
                     ),
                     feature(
-                        "target", "pkg/target", children=[], status="确认", items=[]
+                        "target", "pkg/target", children=[], items=[]
                     ),
                 ]
             ),
@@ -525,9 +516,8 @@ class DerivationTest(unittest.TestCase):
             "package",
             "pkg",
             children=[
-                feature("alpha", "pkg/alpha", children=[], status="确认", items=[]),
+                feature("alpha", "pkg/alpha", children=[], items=[]),
             ],
-            status="确认",
             items=[],
         )
         repository = make_repo(
@@ -541,7 +531,7 @@ class DerivationTest(unittest.TestCase):
         data = build_map(repository)
         self.assertEqual(data["features"]["alpha"]["files"], ["pkg/alpha/readme.md"])
         self.assertEqual(data["features"]["package"]["files"], ["pkg/orphan.py"])
-        self.assertEqual(data["features"]["package"]["markers"], [])
+        self.assertNotIn("markers", data["features"]["package"])
 
     def test_uses_report_imports_and_directory_mentions(self):
         cases = (
@@ -578,10 +568,10 @@ class DerivationTest(unittest.TestCase):
                     child_tree(
                         [
                             feature(
-                                "alpha", "alpha", children=[], status="确认", items=[]
+                                "alpha", "alpha", children=[], items=[]
                             ),
                             feature(
-                                "beta", "beta", children=[], status="确认", items=[]
+                                "beta", "beta", children=[], items=[]
                             ),
                         ]
                     ),
@@ -706,11 +696,10 @@ class DerivationTest(unittest.TestCase):
                         "goal",
                         "workflow-capabilities/xy-goal",
                         children=[],
-                        status="确认",
                         items=[],
                     ),
                     feature(
-                        "workflow", "xy-workflow", children=[], status="确认", items=[]
+                        "workflow", "xy-workflow", children=[], items=[]
                     ),
                 ]
             ),
@@ -774,24 +763,15 @@ class DerivationTest(unittest.TestCase):
             data["features"]["root"]["directory_name"], "primary-checkout-name"
         )
 
-    def test_reports_waiting_markers_on_each_feature_without_global_counts(self):
-        draft_items = [
-            {
-                "id": "draft",
-                "text": "用户可以核对这个功能。",
-                "status": "起草",
-            }
-        ]
+    def test_items_are_returned_with_only_id_and_text(self):
+        items = [{"id": "result", "text": "用户可以核对这个功能。"}]
         package = feature(
             "package",
             "pkg",
             children=[
-                feature(
-                    "alpha", "pkg/alpha", status="起草", items=draft_items, children=[]
-                ),
-                feature("other", "pkg/other", children=[], status="确认", items=[]),
+                feature("alpha", "pkg/alpha", items=items, children=[]),
+                feature("other", "pkg/other", children=[], items=[]),
             ],
-            status="确认",
             items=[],
         )
         repository = make_repo(
@@ -804,14 +784,12 @@ class DerivationTest(unittest.TestCase):
             child_tree([package]),
         )
         data = build_map(repository)
-        self.assertIn("等你拍板", data["features"]["alpha"]["markers"])
-        self.assertEqual(data["features"]["package"]["markers"], [])
-        self.assertEqual(data["features"]["other"]["markers"], [])
-        self.assertNotIn("markers", data)
+        self.assertEqual(data["features"]["alpha"]["items"], items)
+        self.assertNotIn("markers", data["features"]["alpha"])
 
-    def test_map_data_keeps_confirmed_items_on_each_feature(self):
-        root_items = [{"id": "main", "text": "仓库提供可用的结果。", "status": "确认"}]
-        child_items = [{"id": "detail", "text": "详情可被核对。", "status": "确认"}]
+    def test_map_data_keeps_items_on_each_feature(self):
+        root_items = [{"id": "main", "text": "仓库提供可用的结果。"}]
+        child_items = [{"id": "detail", "text": "详情可被核对。"}]
         repository = make_repo(
             self,
             {"pkg/main.py": "value = 1\n"},
@@ -829,29 +807,3 @@ class DerivationTest(unittest.TestCase):
 
         self.assertEqual(data["features"]["root"].get("items"), root_items)
         self.assertEqual(data["features"]["package"].get("items"), child_items)
-
-    def test_draft_item_marks_its_feature_as_waiting_for_approval(self):
-        items = [{"id": "draft", "text": "用户可获得此能力。", "status": "起草"}]
-        repository = make_repo(
-            self,
-            {"README.md": "Root.\n"},
-            child_tree([], items=items),
-        )
-
-        data = build_map(repository)
-
-        self.assertIn("等你拍板", data["features"]["root"]["markers"])
-        self.assertNotIn("markers", data)
-
-    def test_draft_reason_and_draft_item_count_as_one_decision_marker(self):
-        items = [{"id": "draft", "text": "用户可获得此能力。", "status": "起草"}]
-        repository = make_repo(
-            self,
-            {"README.md": "Root.\n"},
-            child_tree([], status="起草", items=items),
-        )
-
-        data = build_map(repository)
-
-        self.assertEqual(data["features"]["root"]["markers"].count("等你拍板"), 1)
-        self.assertNotIn("markers", data)

@@ -487,6 +487,12 @@ function drawPictureNodes(svg, nodePositions, composite) {
       cycleOutline.setAttribute("r", String(info.radius + 4));
       node.append(cycleOutline);
     }
+    if (feature.changes.length) {
+      const changeOutline = document.createElementNS(pictureSvgNamespace, "circle");
+      changeOutline.setAttribute("class", "change-outline");
+      changeOutline.setAttribute("r", String(info.radius + 8));
+      node.append(changeOutline);
+    }
     if (featureId === rootId) {
       const rootLines = pictureRootLines(rootFeature.directory_name);
       const lineHeight = 17;
@@ -551,6 +557,15 @@ function renderPicture() {
   document.querySelector("#picture-note").textContent = note;
   pictureLayout = { width, height };
   refreshPictureScale(false);
+  const firstChangedId = Object.keys(features).find(
+    (featureId) => features[featureId].changes.length,
+  );
+  if (firstChangedId) {
+    pictureNodes.get(firstChangedId)?.scrollIntoView({
+      block: "center",
+      inline: "center",
+    });
+  }
 }
 
 function updatePictureSelection() {

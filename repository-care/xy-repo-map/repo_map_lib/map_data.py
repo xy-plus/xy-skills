@@ -398,13 +398,6 @@ def _assemble_features(
         value = features[feature_id]
         directory = value["directory"]
         directory_name = repository_name if directory == "" else Path(directory).name
-        markers = []
-        if value["why"]["status"] == "起草" or any(
-            item["status"] == "起草" for item in value["items"]
-        ):
-            markers.append("等你拍板")
-        if use_graph.cycle_with[feature_id]:
-            markers.append("互相引用")
         result[feature_id] = {
             "title": value["title"],
             "directory_name": directory_name,
@@ -421,7 +414,6 @@ def _assemble_features(
             "files": files[feature_id],
             "uses": use_graph.by_source[feature_id],
             "external_uses": sorted(use_graph.external[feature_id]),
-            "markers": markers,
             "cycle_with": use_graph.cycle_with[feature_id],
         }
     return result

@@ -19,8 +19,7 @@ ROOT_REQUIRED_KEYS = {
     "existing_cycle_imports",
 }
 ROOT_OPTIONAL_KEYS = {"used_by_repositories"}
-WHY_KEYS = {"text", "status"}
-ITEM_KEYS = {"id", "text", "status"}
+ITEM_KEYS = {"id", "text"}
 FEATURE_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 FEATURE_DIRECTORY_PATH = "repo-map/features"
 LEGACY_FEATURE_MAP_PATH = "repo-map/features.json"
@@ -149,31 +148,16 @@ def _validate_item(item, index, current, item_ids, errors):
         character in text for character in ("\r", "\n", "\u2028", "\u2029")
     ):
         errors.append(f"{item_label}.text 必须是非空单行字符串")
-    if item.get("status") not in ("确认", "起草"):
-        errors.append(f"{item_label}.status 只能是 确认、起草")
 
 
 def _validate_feature_text(value, label, errors):
     for key in ("title", "what"):
         if not _nonempty_text(value.get(key)):
-            errors.append(f"{label}的 {key} 必须是非空字符串")
+            errors.append(f"{label} 的 {key} 必须是非空字符串")
 
     why = value.get("why")
-    if not isinstance(why, dict):
-        errors.append(f"{label}的 why 必须是对象")
-    else:
-        _validate_why(value, why, label, errors)
-
-
-def _validate_why(value, why, label, errors):
-    for key in sorted(WHY_KEYS - why.keys()):
-        errors.append(f"{label}的 why 缺少键 {key}")
-    for key in sorted(why.keys() - WHY_KEYS):
-        errors.append(f"{label}的 why 有多余键 {key}")
-    if not _nonempty_text(why.get("text")):
-        errors.append(f"{label}的 why.text 必须是非空字符串")
-    if why.get("status") not in ("确认", "起草"):
-        errors.append(f"{label}的 why.status 只能是 确认、起草")
+    if not _nonempty_text(why):
+        errors.append(f"{label} 的 why 必须是非空字符串")
 
 
 def _validate_feature_paths(value, parent, current, label, errors):
@@ -322,7 +306,7 @@ def _collect_features(value, parent, collection, label):
         order.append(feature_id)
 
     _validate_items(value, current, errors)
-    _validate_feature_text(value, label, errors)
+    _validate_feature_text(value, f"功能 {current}", errors)
     _validate_feature_paths(value, parent, current, label, errors)
     children = value.get("children")
     if not isinstance(children, list):

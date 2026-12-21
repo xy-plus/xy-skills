@@ -20,7 +20,7 @@ class RealRepositoryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "rendered"
             rendered = subprocess.run(
-                [sys.executable, "-B", str(COMMAND), "render", "--repo", str(ROOT), "--out", str(output)],
+                [sys.executable, "-B", str(COMMAND), "render", "--repo", str(ROOT), "--since", "HEAD", "--out", str(output)],
                 capture_output=True,
                 text=True,
                 check=False,

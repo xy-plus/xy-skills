@@ -13,8 +13,8 @@ from test_feature_check import FeatureCheckBase  # noqa: E402
 def cycle_root(registry=MISSING):
     root = empty_root_feature()
     root["children"] = [
-        feature("alpha", "alpha", children=[], status="确认", items=[]),
-        feature("beta", "beta", children=[], status="确认", items=[]),
+        feature("alpha", "alpha", children=[], items=[]),
+        feature("beta", "beta", children=[], items=[]),
     ]
     if registry is MISSING:
         root.pop("existing_cycle_imports")

@@ -17,7 +17,7 @@ class FeatureCardCycleTest(unittest.TestCase):
             "title": "Alpha",
             "parent": "root",
             "what": "Alpha behavior",
-            "why": {"text": "Reason", "status": "确认"},
+            "why": "Reason",
             "items": [],
             "children": [],
             "cycle_with": ["beta"],

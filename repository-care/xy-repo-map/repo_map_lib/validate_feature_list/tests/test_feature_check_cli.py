@@ -25,7 +25,9 @@ class FeatureCheckCliTest(FeatureCheckBase):
             for command in ("check", "render"):
                 arguments = map_command_arguments(command, repository)
                 if command == "render":
-                    arguments.extend(["--out", str(Path(temporary) / "rendered")])
+                    arguments.extend(
+                        ["--since", "HEAD", "--out", str(Path(temporary) / "rendered")]
+                    )
                 result = subprocess.run(
                     arguments,
                     capture_output=True,

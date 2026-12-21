@@ -2,216 +2,180 @@
   "id": "xy-workflow",
   "title": "标准工作流程",
   "what": "按任务性质和规模选流程，输出调查答案或完成经审查、验证的改动，并长期保留结论、约束和实现经验。",
-  "why": {
-    "text": "规模分档照 superpowers 原文（固定版本）：它的方案好用，直接调用、不自己另定判据；审查、全套测试和合入照走，结果才靠得住。",
-    "status": "确认"
-  },
+  "why": "规模分档照 superpowers 原文（固定版本）：它的方案好用，直接调用、不自己另定判据；审查、全套测试和合入照走，结果才靠得住。",
   "directory": "xy-workflow",
   "items": [
     {
       "id": "load-prerequisite-skills",
-      "text": "讨论问题或可能改代码时按标准工作流程处理；先加载流程、目标跟踪、规模判断和需求澄清能力，再进行调查或讨论。",
-      "status": "确认"
+      "text": "讨论问题或可能改代码时按标准工作流程处理；先加载流程、目标跟踪、规模判断和需求澄清能力，再进行调查或讨论。"
     },
     {
       "id": "pin-superpowers",
-      "text": "开工前确认 superpowers 只启用固定的 7.0.2 版本；不符时停止并提醒用户。",
-      "status": "确认"
+      "text": "开工前确认 superpowers 只启用固定的 7.0.2 版本；不符时停止并提醒用户。"
     },
     {
       "id": "use-versioned-sizing",
-      "text": "按固定版本的 brainstorming 原文判断任务规模，不叠加本地分档判据。",
-      "status": "确认"
+      "text": "按固定版本的 brainstorming 原文判断任务规模，不叠加本地分档判据。"
     },
     {
       "id": "announce-size",
-      "text": "决定任务规模后，向用户说明采用的档位和原因。",
-      "status": "确认"
+      "text": "决定任务规模后，向用户说明采用的档位和原因。"
     },
     {
       "id": "continue-without-waiting",
-      "text": "除必须由用户决定的事项外，按已定流程持续推进，不因等待回复而中断。",
-      "status": "确认"
+      "text": "除必须由用户决定的事项外，按已定流程持续推进，不因等待回复而中断。"
     },
     {
       "id": "quick-task-path",
-      "text": "请求已提供快速任务所需信息时，跳过讨论，只写验收，仍完成实现、终审、全套测试和合入。",
-      "status": "起草"
+      "text": "请求已提供快速任务所需信息时，跳过讨论，只写验收，仍完成实现、终审、全套测试和合入。"
     },
     {
       "id": "spike-answer-only",
-      "text": "纯调查任务只交付答案，调查中产生的临时代码不并入产品。",
-      "status": "确认"
+      "text": "纯调查任务只交付答案，调查中产生的临时代码不并入产品。"
     },
     {
       "id": "review-spike-answer",
-      "text": "纯调查的答案交出前经主审审过。",
-      "status": "起草"
+      "text": "纯调查的答案交出前经主审审过。"
     },
     {
       "id": "scale-spec-to-task",
-      "text": "小改动和项目都走完整阶段；小改动写简短规格，项目写完整规格。",
-      "status": "确认"
+      "text": "小改动和项目都走完整阶段；小改动写简短规格，项目写完整规格。"
     },
     {
       "id": "builder-check",
-      "text": "项目规格在实现前由构建者视角检查会改变计划的未决问题。",
-      "status": "确认"
+      "text": "项目规格在实现前由构建者视角检查会改变计划的未决问题。"
     },
     {
       "id": "skip-writing-plans",
-      "text": "设计获批后不再另写实现计划，写好验收、需要时审过规格，就交工作子代理实现。",
-      "status": "起草"
+      "text": "设计获批后不再另写实现计划，写好验收、需要时审过规格，就交工作子代理实现。"
     },
     {
       "id": "write-acceptance-first",
-      "text": "动手前由编排者按用户原话写好验收：完成标准、用真实入口和与真实同形输入的可执行检查、边界和要用户定的事。",
-      "status": "起草"
+      "text": "动手前由编排者按用户原话写好验收：完成标准、用真实入口和与真实同形输入的可执行检查、边界和要用户定的事。"
     },
     {
       "id": "review-spec-only-when-needed",
-      "text": "只有验收本身说不清、要做架构取舍或列有要用户定的事时，才先审规格再实现。",
-      "status": "起草"
+      "text": "只有验收本身说不清、要做架构取舍或列有要用户定的事时，才先审规格再实现。"
     },
     {
       "id": "track-work-contract",
-      "text": "按本流程做的任务都用目标契约跟踪用户原话、待办事项和验收条件；没有契约时先建立。",
-      "status": "确认"
+      "text": "按本流程做的任务都用目标契约跟踪用户原话、待办事项和验收条件；没有契约时先建立。"
     },
     {
       "id": "store-and-point-to-artifacts",
-      "text": "规格、审查报告和子代理说明放在任务运行目录，并登记可供续办者定位的产物指针。",
-      "status": "确认"
+      "text": "规格、审查报告和子代理说明放在任务运行目录，并登记可供续办者定位的产物指针。"
     },
     {
       "id": "review-stage-gates",
-      "text": "规格审查和代码终审未通过时不得进入下一阶段。",
-      "status": "确认"
+      "text": "规格审查和代码终审未通过时不得进入下一阶段。"
     },
     {
       "id": "coordinate-separate-implementation",
-      "text": "编排者负责规格、任务拆分和集成；实现由工作子代理完成，并显式传递其不会自动继承的规则边界。",
-      "status": "确认"
+      "text": "编排者负责规格、任务拆分和集成；实现由工作子代理完成，并显式传递其不会自动继承的规则边界。"
     },
     {
       "id": "trace-spec-requirements",
-      "text": "规格逐项说明要求来自用户原话，派方或作者延伸的内容还说明来源和证据。",
-      "status": "确认"
+      "text": "规格逐项说明要求来自用户原话，派方或作者延伸的内容还说明来源和证据。"
     },
     {
       "id": "ask-only-visible-decisions",
-      "text": "会改变用户可见行为、用法或用户规则的决定交用户定，其余实现决定由派方或作者负责。",
-      "status": "确认"
+      "text": "会改变用户可见行为、用法或用户规则的决定交用户定，其余实现决定由派方或作者负责。"
     },
     {
       "id": "complete-spec-boundaries",
-      "text": "规格说明任务拆分边界、验收标准、依赖和接口，并确保各部分合起来覆盖整体且互不重叠。",
-      "status": "确认"
+      "text": "规格说明任务拆分边界、验收标准、依赖和接口，并确保各部分合起来覆盖整体且互不重叠。"
     },
     {
       "id": "validate-feature-map",
-      "text": "改动前先确认功能清单中已有的归属并校验清单；没有功能清单的仓库不做此项检查。",
-      "status": "确认"
+      "text": "改动前先确认功能清单中已有的归属并校验清单；没有功能清单的仓库不做此项检查。"
     },
     {
       "id": "limit-map-structure-changes",
-      "text": "功能的实质增删、合并和改名只在仓库清扫时进行；已有功能的入口或格式维护不额外打断用户。",
-      "status": "确认"
+      "text": "功能的实质增删、合并和改名只在仓库清扫时进行；已有功能的入口或格式维护不额外打断用户。"
     },
     {
       "id": "isolate-worktree",
-      "text": "代码在隔离工作区中实现。",
-      "status": "确认"
+      "text": "代码在隔离工作区中实现。"
     },
     {
       "id": "verify-prerequisites-and-test-baseline",
-      "text": "开工前确认依赖已安装且测试基线干净。",
-      "status": "确认"
+      "text": "开工前确认依赖已安装且测试基线干净。"
     },
     {
       "id": "delegate-complete-briefs",
-      "text": "并行任务说明共同覆盖规格、互不重叠，并写清各自的边界、依赖和验收标准。",
-      "status": "确认"
+      "text": "并行任务说明共同覆盖规格、互不重叠，并写清各自的边界、依赖和验收标准。"
     },
     {
       "id": "report-incremental-work",
-      "text": "续跑报告只说明本轮增量，并记录本轮启动的临时进程和后台会话。",
-      "status": "确认"
+      "text": "续跑报告只说明本轮增量，并记录本轮启动的临时进程和后台会话。"
     },
     {
       "id": "preserve-lasting-decisions",
-      "text": "任务完成前把 spec 中需要长期保留的结论、约束和实现经验写进维护中的代码或文档。",
-      "status": "起草"
+      "text": "任务完成前把 spec 中需要长期保留的结论、约束和实现经验写进维护中的代码或文档。"
     },
     {
       "id": "clean-exclusive-resources",
-      "text": "用户接受或取消前清理本任务独占的临时进程、会话和工作区。",
-      "status": "确认"
+      "text": "用户接受或取消前清理本任务独占的临时进程、会话和工作区。"
     },
     {
       "id": "preserve-shared-resources",
-      "text": "仍被其他事项使用的资源保留并注明使用者。",
-      "status": "确认"
+      "text": "仍被其他事项使用的资源保留并注明使用者。"
     },
     {
       "id": "move-lasting-artifacts",
-      "text": "须长期保留的产物先移到长期位置并记录收尾结果。",
-      "status": "确认"
+      "text": "须长期保留的产物先移到长期位置并记录收尾结果。"
     },
     {
       "id": "final-review-and-verification",
-      "text": "验收全过后更新到最新主分支，对整个改动做一次独立终审，并通过全套验证后才进入合入。",
-      "status": "起草"
+      "text": "验收全过后更新到最新主分支，对整个改动做一次独立终审，并通过全套验证后才进入合入。"
     },
     {
       "id": "submit-acceptance-for-review",
-      "text": "终审时把验收和它的运行结果一并交给审查者。",
-      "status": "起草"
+      "text": "终审时把验收和它的运行结果一并交给审查者。"
     },
     {
       "id": "rerun-acceptance-before-merge",
-      "text": "合入前，最终提交上没跑过验收就重跑。",
-      "status": "起草"
+      "text": "合入前，最终提交上没跑过验收就重跑。"
     },
     {
       "id": "fast-forward-and-push",
-      "text": "本地合入只允许快进到已审查提交，并在完成后推送主分支；不能快进时重新审查。",
-      "status": "确认"
+      "text": "本地合入只允许快进到已审查提交，并在完成后推送主分支；不能快进时重新审查。"
     },
     {
       "id": "sync-map-with-changes",
-      "text": "每次代码改动后的功能清单会同步反映用户可见结果或约束的变化。",
-      "status": "起草"
+      "text": "每次代码改动后的功能清单会同步反映用户可见结果或约束的变化。"
     },
     {
       "id": "clean-changed-files",
-      "text": "改到的文件及其测试、文档中的零碎会在同轮清理，也可检查相关文件。",
-      "status": "起草"
+      "text": "改到的文件及其测试、文档中的零碎会在同轮清理，也可检查相关文件。"
     },
     {
       "id": "record-large-cleanup-in-todo",
-      "text": "值得重构、会改变对外行为或需要改功能图的大问题会记入所属功能的 TODO，并由编排者转告用户。",
-      "status": "起草"
+      "text": "值得重构、会改变对外行为或需要改功能图的大问题会记入所属功能的 TODO，并由编排者转告用户。"
     },
     {
       "id": "test-driven-implementation",
-      "text": "按 spec 派一个工作子代理实现，并带 superpowers:test-driven-development。",
-      "status": "起草"
+      "text": "按 spec 派一个工作子代理实现，并带 superpowers:test-driven-development。"
     },
     {
       "id": "work-until-acceptance-passes",
-      "text": "工作子代理改到验收全部通过才交回；不改验收，认为验收有错就停下报告编排者。",
-      "status": "起草"
+      "text": "工作子代理改到验收全部通过才交回；不改验收，认为验收有错就停下报告编排者。"
     },
     {
       "id": "rehearse-irreversible-actions",
-      "text": "不可逆、对外的动作在实现时只在隔离副本演练，终审通过后才真做。",
-      "status": "起草"
+      "text": "不可逆、对外的动作在实现时只在隔离副本演练，终审通过后才真做。"
     },
     {
       "id": "avoid-built-in-worktree-tool",
-      "text": "隔离工作树中不用 Claude Code 自带 worktree 工具；该工具曾使 sub-agent-runner 无法派发。",
-      "status": "起草"
+      "text": "隔离工作树中不用 Claude Code 自带 worktree 工具；该工具曾使 sub-agent-runner 无法派发。"
+    },
+    {
+      "id": "plan-feature-map-changes-in-spec",
+      "text": "要改功能图时，在 spec 中写明涉及的功能、条目的增删改和新功能的上级，并作为验收；不为功能图文字单独等待用户确认。"
+    },
+    {
+      "id": "report-merged-feature-map-changes",
+      "text": "合入推送后，功能图登记有改动时出新图、发布当前图，并向用户提供改动清单和与 spec 计划不一致之处。"
     }
   ],
   "children": []

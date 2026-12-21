@@ -11,7 +11,7 @@ from map_fixture import build_map, feature, make_repo, root_feature as make_root
 
 
 def confirmed_feature(*args, **kwargs):
-    return feature(*args, status="确认", items=[], **kwargs)
+    return feature(*args, items=[], **kwargs)
 
 
 def confirmed_root(children):
@@ -21,7 +21,6 @@ def confirmed_root(children):
         subrepositories=[],
         external_dependencies=[],
         children=children,
-        status="确认",
         items=[],
     )
 

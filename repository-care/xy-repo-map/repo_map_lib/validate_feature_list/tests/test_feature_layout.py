@@ -11,7 +11,7 @@ class SplitFeatureLayoutTest(FeatureCheckBase):
             "id": feature_id,
             "title": feature_id,
             "what": f"提供 {feature_id}。",
-            "why": {"text": "说明理由。", "status": "确认"},
+            "why": "说明理由。",
             "directory": directory,
             "items": [],
             "children": list(children),
