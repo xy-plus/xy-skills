@@ -88,7 +88,7 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 ## 仓库功能清单
 
-有功能图的仓库在 `repo-map/features/` 中为每个功能放一份 `<功能 id>.json`；有该目录时，AI 随代码改动维护功能图，不逐条审批。需要改图的任务把登记计划写进 spec 并作为验收；合入推送后，登记有变化时出图、圈出相对合入前提交的改动并提供清单。格式、比较定义和命令见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
+有功能图的仓库在 `repo-map/features/` 中为每个功能放一份 `<功能 id>.json`；有该目录时，AI 随代码改动维护功能图，不逐条审批。需要改图的任务把登记计划写进 spec 并作为验收；合入推送后运行 `repo_map.py render --repo <仓根绝对路径> --since <合入前主线提交> --out <输出目录>`；标准输出有改动时发布 `--as 当前`，向用户提供链接和改动清单，并指出与 spec 计划不一致之处；标准输出没有改动时不汇报图变化。格式、比较定义和命令见 [`repository-care/xy-repo-map/SKILL.md`](repository-care/xy-repo-map/SKILL.md)。
 
 发布功能图需要 `web-portal`。清扫收尾时，`repository-care/xy-cleanup` 将决定清单中已回答功能当时的提交写入 `repo-map/approved.json`，供下次按提交间的改动规划审查范围。
 
