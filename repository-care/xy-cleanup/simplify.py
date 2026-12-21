@@ -354,7 +354,9 @@ def _manual_candidates(counts, features, records, now):
     ]
 
 
-def _select_partial_files(counts, feature_id, candidate_paths, remaining):
+def _select_partial_files(
+    counts, feature_id, candidate_paths, remaining, allow_oversized_single_file
+):
     all_paths = list(counts.files[feature_id])
     total = _line_total(counts.own[feature_id])
     if total <= remaining:
@@ -375,7 +377,12 @@ def _select_partial_files(counts, feature_id, candidate_paths, remaining):
         if size <= remaining - used:
             selected.append(path)
             used += size
-        elif size > AUTO_LINE_LIMIT and not selected and used == 0:
+        elif (
+            size > AUTO_LINE_LIMIT
+            and allow_oversized_single_file
+            and not selected
+            and used == 0
+        ):
             selected.append(path)
             used += size
             return selected, used, 0
@@ -396,8 +403,13 @@ def _automatic_selection(context):
                 candidate_paths,
                 key=lambda path: (file_times.get(path, 0), path),
             )
+        has_selected_files = any(paths for _picked_id, _picked_reason, paths in selected)
         paths, _selected_lines, next_remaining = _select_partial_files(
-            context.counts, feature_id, candidate_paths, remaining
+            context.counts,
+            feature_id,
+            candidate_paths,
+            remaining,
+            allow_oversized_single_file=not has_selected_files,
         )
         if not paths and _line_total(context.counts.own[feature_id]) != 0:
             continue
@@ -590,6 +602,8 @@ def _notes_field_errors(field, entries, keys):
         )
         errors.extend(entry_errors)
         if identity is not None:
+            if field == "tests_removed":
+                identity = entry["test"]
             if identity in seen:
                 errors.append(f"notes.{field}[{index}] 与前一项重复")
             seen.add(identity)
@@ -599,7 +613,7 @@ def _notes_field_errors(field, entries, keys):
 def _notes_errors(notes):
     expected = {"removed", "tests_removed", "rewritten", "not_reduced"}
     schemas = {
-        "removed": {"what", "down", "up"},
+        "removed": {"what", "usage_trace", "reverse_search"},
         "tests_removed": {"test", "why"},
         "rewritten": {"file", "before", "after"},
         "not_reduced": {"feature", "why"},
@@ -685,17 +699,48 @@ def _committed_text(repository, commit, path):
     return result.stdout
 
 
+def _changed_file_pairs(repository, base, head):
+    fields = _git_text(
+        repository, "diff", "--name-status", "-z", "-M", base, head
+    ).split("\0")
+    pairs = []
+    index = 0
+    while index < len(fields):
+        status = fields[index]
+        index += 1
+        if not status:
+            continue
+        if status.startswith(("R", "C")):
+            if index + 1 >= len(fields):
+                raise ValueError("Git 改名差异缺少旧路径或新路径")
+            pairs.append((fields[index], fields[index + 1]))
+            index += 2
+        elif index < len(fields):
+            path = fields[index]
+            index += 1
+            if status.startswith("A"):
+                pairs.append((None, path))
+            elif status.startswith("D"):
+                pairs.append((path, None))
+            else:
+                pairs.append((path, path))
+    return pairs
+
+
 def _removed_tests(repository, base, head):
-    changed = _git_text(repository, "diff", "--name-only", "-z", base, head).split("\0")
     removed = []
-    for path in sorted(item for item in changed if item.endswith((".py", ".rs"))):
-        before = _committed_text(repository, base, path)
-        after = _committed_text(repository, head, path)
+    for before_path, after_path in _changed_file_pairs(repository, base, head):
+        if before_path is None or not before_path.endswith((".py", ".rs")):
+            continue
+        before = _committed_text(repository, base, before_path)
+        after = _committed_text(repository, head, after_path) if after_path else None
         if before is None:
             continue
-        old_names = _run_test_case_names(before, path)
-        new_names = _run_test_case_names(after or "", path)
-        removed.extend(f"{path}::{name}" for name in sorted(old_names - new_names))
+        old_names = _run_test_case_names(before, before_path)
+        new_names = _run_test_case_names(after or "", after_path or before_path)
+        removed.extend(
+            f"{before_path}::{name}" for name in sorted(old_names - new_names)
+        )
     return removed
 
 
@@ -826,7 +871,7 @@ def _notes_identity_set(notes, field, key):
     return {entry[key] for entry in notes[field]}
 
 
-def _report_output(before_counts, after_counts, selected, notes):
+def _report_output(before_counts, after_counts, selected, notes, root_unregistered):
     output = ["精简报告校验通过", "", "功能行数（代码／测试／文档／注释）："]
     ordered_ids = [
         *before_counts.order,
@@ -844,7 +889,12 @@ def _report_output(before_counts, after_counts, selected, notes):
     before_total = sum(_line_total(counts) for counts in before_counts.own.values())
     after_total = sum(_line_total(counts) for counts in after_counts.own.values())
     output.extend(("", f"全仓：{before_total} → {after_total} 行", "", "删除内容："))
-    output.extend(f"- {item['what']}：往下 {item['down']}；往上 {item['up']}" for item in notes["removed"])
+    if root_unregistered and not notes["removed"]:
+        output.append("根功能没登记 used_by_repositories，这次没删没人用的东西")
+    output.extend(
+        f"- {item['what']}：使用来源追查 {item['usage_trace']}；反向检索 {item['reverse_search']}"
+        for item in notes["removed"]
+    )
     output.append("删掉的测试：")
     output.extend(f"- {item['test']}：{item['why']}" for item in notes["tests_removed"])
     output.append("Markdown 对照：")
@@ -867,11 +917,17 @@ def _removed_registration_errors(base_snapshot, head_snapshot, notes):
 
 def _removed_test_errors(repository, base, head, notes):
     documented = _notes_identity_set(notes, "tests_removed", "test")
-    return [
+    actual = set(_removed_tests(repository, base, head))
+    errors = [
         f"删掉的测试未说明：{test_name}"
-        for test_name in _removed_tests(repository, base, head)
+        for test_name in sorted(actual)
         if test_name not in documented
     ]
+    errors.extend(
+        f"notes.tests_removed 多列了未删除的测试：{test_name}"
+        for test_name in sorted(documented - actual)
+    )
+    return errors
 
 
 def _not_reduced_errors(before_counts, after_counts, selected, notes):
@@ -889,8 +945,8 @@ def _not_reduced_errors(before_counts, after_counts, selected, notes):
     return errors
 
 
-def _unregistered_removal_errors(head_snapshot, notes):
-    root_feature = head_snapshot["features"][head_snapshot["root"]]
+def _unregistered_removal_errors(base_snapshot, notes):
+    root_feature = base_snapshot["features"][base_snapshot["root"]]
     if "used_by_repositories" not in root_feature and notes["removed"]:
         return ["根功能未登记 used_by_repositories 时 removed 必须为空"]
     return []
@@ -924,7 +980,7 @@ def report(repository, base, features, notes_path):
         after_counts = current_root
         errors.extend(_not_reduced_errors(before_counts, after_counts, selected, notes))
         errors.extend(_rewritten_markdown_errors(notes, before_counts, after_counts, selected))
-        errors.extend(_unregistered_removal_errors(head_snapshot, notes))
+        errors.extend(_unregistered_removal_errors(base_snapshot, notes))
     finally:
         if baseline_root is not None:
             run_git(root, "worktree", "remove", "--force", str(baseline_root), check=False)
@@ -932,7 +988,9 @@ def report(repository, base, features, notes_path):
     if errors:
         print("\n".join(dict.fromkeys(errors)))
         return 1
-    print(_report_output(before_counts, after_counts, selected, notes))
+    base_root = base_snapshot["features"][base_snapshot["root"]]
+    root_unregistered = "used_by_repositories" not in base_root
+    print(_report_output(before_counts, after_counts, selected, notes, root_unregistered))
     return 0
 
 

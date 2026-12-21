@@ -92,6 +92,8 @@ mkdir -p "${RUNS_ROOT:?请先在全局 settings.json 的 env 中设置 RUNS_ROOT
 
 看图只生成最新图：运行 `repo_map.py render --repo <仓根绝对路径> --since HEAD --out <输出目录>`，再运行 `publish --as 当前` 并提供链接。发布功能图需要 `web-portal`。精简记录写在仓内 `repo-map/simplified.json`，保存每个功能最近一次精简合入的提交号。
 
+精简命令、精简记录和 notes.json 说明格式见 [`repository-care/xy-cleanup/SKILL.md`](repository-care/xy-cleanup/SKILL.md)。
+
 ## 实际使用
 
 自动精简要删除某条规则或某段代码时，按下面这些记录找它在实际使用中被用到、被触发或防住故障的证据：

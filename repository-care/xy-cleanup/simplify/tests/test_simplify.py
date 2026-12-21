@@ -228,6 +228,48 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("alpha/main.py", call["args"][3])
         self.assertNotIn("alpha/other.py", call["args"][3])
 
+    def test_automatic_start_leaves_oversized_file_for_later_when_budget_is_used(self):
+        feature_tree = root_feature(
+            "root",
+            "",
+            children=[
+                feature("alpha", "alpha", children=[], items=[]),
+                feature("beta", "beta", children=[], items=[]),
+            ],
+            items=[],
+            subrepositories=[],
+            external_dependencies=[],
+        )
+        repository = make_repo(
+            self,
+            {
+                "README.md": "Demo.\n",
+                "alpha/main.py": "value = 0\n",
+                "beta/main.py": "value = 0\n",
+            },
+            feature_tree,
+        )
+        configure_git_repository(repository)
+        since = self.commit_at(repository, "initial", 50)
+        (repository / "alpha" / "main.py").write_text(
+            "value = 1\n" * 2500, encoding="utf-8"
+        )
+        (repository / "beta" / "main.py").write_text(
+            "value = 2\n" * 5000, encoding="utf-8"
+        )
+        commit_repository(repository, "change alpha and oversized beta")
+
+        result = self.run_command(
+            "start", "--repo", str(repository), "--since", since
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("alpha\t2500\t这次改到", result.stdout)
+        self.assertNotIn("beta\t", result.stdout)
+        call = json.loads(self.call_path.read_text(encoding="utf-8"))
+        self.assertIn("alpha", call["args"][3])
+        self.assertNotIn("beta", call["args"][3])
+
     def test_idle_partial_feature_chooses_its_oldest_files_first(self):
         feature_tree = root_feature(
             "root",
@@ -461,6 +503,150 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("不是 HEAD 的祖先", result.stdout + result.stderr)
         self.assertFalse(self.call_path.exists())
 
+    def test_report_mentions_unregistered_root_when_nothing_is_removed(self):
+        notes_path = self.repository / "notes.json"
+        notes_path.write_text(
+            json.dumps(
+                {
+                    "removed": [],
+                    "tests_removed": [],
+                    "rewritten": [],
+                    "not_reduced": [
+                        {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self.run_command(
+            "report",
+            "--repo",
+            str(self.repository),
+            "--base",
+            self.base,
+            "--features",
+            "alpha",
+            "--notes",
+            str(notes_path),
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            "根功能没登记 used_by_repositories，这次没删没人用的东西", result.stdout
+        )
+
+    def test_report_rejects_test_entries_that_were_not_removed(self):
+        notes_path = self.repository / "notes.json"
+        notes_path.write_text(
+            json.dumps(
+                {
+                    "removed": [],
+                    "tests_removed": [
+                        {"test": "alpha/test_alpha.py::test_still_here", "why": "不再需要。"}
+                    ],
+                    "rewritten": [],
+                    "not_reduced": [
+                        {"feature": "alpha", "why": "现有实现没有可安全缩短的部分。"}
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self.run_command(
+            "report",
+            "--repo",
+            str(self.repository),
+            "--base",
+            self.base,
+            "--features",
+            "alpha",
+            "--notes",
+            str(notes_path),
+        )
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("notes.tests_removed 多列了未删除的测试", result.stdout)
+        self.assertIn("alpha/test_alpha.py::test_still_here", result.stdout)
+
+    def test_report_detects_removed_test_after_file_rename(self):
+        old_path = self.repository / "alpha" / "test_before.py"
+        new_path = self.repository / "alpha" / "test_after.py"
+        old_path.write_text(
+            "import unittest\n\n"
+            "class AlphaTests(unittest.TestCase):\n"
+            "    def test_kept(self):\n"
+            "        self.assertTrue(True)\n\n"
+            "    def helper(self):\n"
+            "        self.assertTrue(True)\n\n"
+            "    def test_removed(self):\n"
+            "        self.assertTrue(True)\n",
+            encoding="utf-8",
+        )
+        base = commit_repository(self.repository, "add tests before rename")
+
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.repository),
+                "mv",
+                "alpha/test_before.py",
+                "alpha/test_after.py",
+            ],
+            check=True,
+        )
+        new_path.write_text(
+            "import unittest\n\n"
+            "class AlphaTests(unittest.TestCase):\n"
+            "    def test_kept(self):\n"
+            "        self.assertTrue(True)\n\n"
+            "    def helper(self):\n"
+            "        self.assertTrue(True)\n",
+            encoding="utf-8",
+        )
+        commit_repository(self.repository, "rename and remove test")
+        notes_path = self.repository / "notes.json"
+        notes_path.write_text(
+            json.dumps(
+                {
+                    "removed": [],
+                    "tests_removed": [
+                        {
+                            "test": "alpha/test_before.py::AlphaTests.test_removed",
+                            "why": "该测试的行为已删除。",
+                        }
+                    ],
+                    "rewritten": [],
+                    "not_reduced": [
+                        {"feature": "alpha", "why": "保留的测试仍需覆盖。"}
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        result = self.run_command(
+            "report",
+            "--repo",
+            str(self.repository),
+            "--base",
+            base,
+            "--features",
+            "alpha",
+            "--notes",
+            str(notes_path),
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            "alpha/test_before.py::AlphaTests.test_removed", result.stdout
+        )
+
     def test_report_requires_test_map_markdown_and_reduction_notes(self):
         self.repository.joinpath("alpha", "test_alpha.py").write_text(
             "def test_removed():\n    assert True\n", encoding="utf-8"
@@ -501,7 +687,7 @@ class SimplifyCommandTest(unittest.TestCase):
         self.assertIn("not_reduced", missing.stdout)
 
         complete_notes = {
-            "removed": [{"what": "alpha:core", "down": "追查来源，未发现使用。", "up": "反查所有登记仓，未发现使用。"}],
+            "removed": [{"what": "alpha:core", "usage_trace": "README 来源和 uses 未发现使用。", "reverse_search": "本仓和登记仓反查未发现使用。"}],
             "tests_removed": [
                 {"test": "alpha/test_alpha.py::test_removed", "why": "重复的通过用例。"},
                 {"test": "alpha/tests.rs::removed_rust_test", "why": "重复的通过用例。"},
@@ -527,9 +713,8 @@ class SimplifyCommandTest(unittest.TestCase):
             "report", "--repo", str(self.repository), "--base", self.base,
             "--features", "alpha", "--notes", str(notes_path),
         )
-        self.assertEqual(complete.returncode, 0, complete.stdout + complete.stderr)
-        self.assertIn("alpha", complete.stdout)
-        self.assertIn("全仓", complete.stdout)
+        self.assertEqual(complete.returncode, 1, complete.stdout + complete.stderr)
+        self.assertIn("根功能未登记 used_by_repositories 时 removed 必须为空", complete.stdout)
 
 
 if __name__ == "__main__":
