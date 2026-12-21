@@ -324,6 +324,59 @@ class ApprovalPlanTest(unittest.TestCase):
         self.assertEqual(untracked.returncode, 0, untracked.stdout + untracked.stderr)
         self.assertEqual(untracked.stdout, "范围内没有变过的功能（范围内 3 个）\n")
 
+    def test_plan_ignores_format_migration_then_detects_only_real_text_change(self):
+        document = self.features()
+
+        def mark_legacy(feature):
+            feature["why"] = {"text": feature["why"], "status": "确认"}
+            for item in feature["items"]:
+                item["status"] = "确认"
+            for child in feature["children"]:
+                mark_legacy(child)
+
+        mark_legacy(document)
+        self.save_features(document)
+        legacy_commit = self.commit_changes("建立旧格式认可基线")
+
+        approved_path = self.repository / "repo-map" / "approved.json"
+        approved_path.write_text(
+            json.dumps(
+                {feature_id: legacy_commit for feature_id in FEATURE_IDS}, indent=2
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.commit_changes("记录旧格式功能图的认可")
+
+        document = self.features()
+
+        def remove_legacy(feature):
+            feature["why"] = feature["why"]["text"]
+            for item in feature["items"]:
+                item.pop("status")
+            for child in feature["children"]:
+                remove_legacy(child)
+
+        remove_legacy(document)
+        self.save_features(document)
+        self.commit_changes("只迁移功能图格式")
+
+        migrated = self.plan()
+        self.assertEqual(migrated.returncode, 0, migrated.stdout + migrated.stderr)
+        self.assertEqual(migrated.stdout, "范围内没有变过的功能（范围内 3 个）\n")
+
+        document = self.features()
+        document["children"][0]["items"][0]["text"] = "提供 alpha 的新结果。"
+        self.save_features(document)
+        self.commit_changes("改 alpha 功能文字")
+
+        changed = self.plan()
+        self.assertEqual(changed.returncode, 0, changed.stdout + changed.stderr)
+        self.assertEqual(
+            changed.stdout,
+            f"alpha\t认可后改过\t{legacy_commit}\n要审 1 个功能（范围内 3 个）\n",
+        )
+
     def test_record_accepts_statusless_feature_text(self):
         result = self.record(("alpha",))
 
