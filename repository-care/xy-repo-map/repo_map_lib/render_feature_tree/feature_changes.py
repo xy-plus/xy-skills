@@ -150,12 +150,6 @@ def _root_collection_changes(old, current):
         new_values = _collection_items(current, key)
         if old_values == new_values:
             continue
-        if ordered and old_values is not None and new_values is not None:
-            if set(old_values) == set(new_values):
-                changes.append(
-                    f"{label}顺序：{'、'.join(old_values)} → {'、'.join(new_values)}"
-                )
-                continue
         if old_values is None or new_values is None:
             changes.append(
                 f"{label}登记：{old_values if old_values is not None else '未登记'} → "
@@ -169,8 +163,15 @@ def _root_collection_changes(old, current):
             changes.append(f"新增{label}：{'、'.join(added)}")
         if removed:
             changes.append(f"删除{label}：{'、'.join(removed)}")
-        if ordered and old_set != new_set and old_values != new_values:
-            changes.append(f"{label}顺序：{'、'.join(old_values)} → {'、'.join(new_values)}")
+        if ordered:
+            common = old_set & new_set
+            old_common_order = [value for value in old_values if value in common]
+            new_common_order = [value for value in new_values if value in common]
+            if old_common_order != new_common_order:
+                changes.append(
+                    f"{label}顺序：{'、'.join(old_common_order)} → "
+                    f"{'、'.join(new_common_order)}"
+                )
     return changes
 
 

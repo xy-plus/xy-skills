@@ -10,6 +10,7 @@ REPOSITORY_ROOT = next(
     parent for parent in Path(__file__).resolve().parents if (parent / ".git").exists()
 )
 sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "tests"))
+sys.path.insert(0, str(REPOSITORY_ROOT / "repository-care" / "xy-repo-map"))
 from map_fixture import (
     build_map,
     commit_repository,
@@ -19,6 +20,9 @@ from map_fixture import (
     render_root_feature,
     run_git,
     run_map_command,
+)
+from repo_map_lib.render_feature_tree.feature_changes import (
+    _root_collection_changes,
 )
 
 
@@ -68,6 +72,34 @@ class RenderTest(unittest.TestCase):
             "初始图",
             username="Test",
             email="test@example.com",
+        )
+
+    def test_subrepository_membership_changes_do_not_report_order_changes(self):
+        cases = (
+            (["a"], ["a", "b"], ["新增子仓：b"]),
+            (["a", "b"], ["a"], ["删除子仓：b"]),
+        )
+        for old, current, expected in cases:
+            with self.subTest(old=old, current=current):
+                self.assertEqual(
+                    _root_collection_changes(
+                        {"subrepositories": old},
+                        {"subrepositories": current},
+                    ),
+                    expected,
+                )
+
+    def test_subrepository_order_reports_only_a_real_common_member_reorder(self):
+        self.assertEqual(
+            _root_collection_changes(
+                {"subrepositories": ["a", "b", "c"]},
+                {"subrepositories": ["b", "d", "a"]},
+            ),
+            [
+                "新增子仓：d",
+                "删除子仓：c",
+                "子仓顺序：a、b → b、a",
+            ],
         )
 
     def test_render_requires_a_comparison_commit(self):
