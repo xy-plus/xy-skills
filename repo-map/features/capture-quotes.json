@@ -7,7 +7,7 @@
   "items": [
     {
       "id": "capture-quotes-main-prompts",
-      "text": "主会话中我发出的每条消息都按原文编号保存；中途插话即使共用 prompt id 也不合并。"
+      "text": "主会话中我发出的每条消息都按原文编号保存，只有只剩等我决定时、和定时自查提示一字不差的那句不存；中途插话即使共用 prompt id 也不合并。"
     },
     {
       "id": "capture-quotes-question-answers",
