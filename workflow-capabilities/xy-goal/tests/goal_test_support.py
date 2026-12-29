@@ -24,6 +24,7 @@ class GoalTestSupport(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name) / "runs"
         self.root.mkdir()
+        self.base_root = self.root
         self.home = Path(self.temporary.name) / "home"
         self.projects = self.home / ".claude" / "projects"
         self.project_name = "-home-xy-goal-tests"
@@ -47,6 +48,11 @@ class GoalTestSupport(unittest.TestCase):
         self.session = session
         self.session_record(session, self.project_name)
 
+    def use_root(self, name):
+        self.root = self.base_root / name
+        self.root.mkdir()
+        self.session = "session-main"
+
     def transcript_path(self, session=None, project_name=None):
         return (self.projects / (project_name or self.project_name)
                 / f"{session or self.session}.jsonl")
@@ -59,36 +65,27 @@ class GoalTestSupport(unittest.TestCase):
         return path
 
     @staticmethod
-    def transcript_record(record_type, **record_fields):
-        expected_fields = {
+    def transcript_record(record_type, **fields):
+        unknown = fields.keys() - {
             "uuid", "parent", "timestamp", "prompt_id", "origin", "content",
             "subtype", "is_meta", "role",
         }
-        if record_fields.keys() != expected_fields:
-            raise TypeError(f"transcript_record fields must be explicit: {sorted(expected_fields)}")
-        uuid = record_fields["uuid"]
-        parent = record_fields["parent"]
-        timestamp = record_fields["timestamp"]
-        prompt_id = record_fields["prompt_id"]
-        origin = record_fields["origin"]
-        content = record_fields["content"]
-        subtype = record_fields["subtype"]
-        is_meta = record_fields["is_meta"]
-        role = record_fields["role"]
+        if unknown:
+            raise TypeError(f"transcript_record has unknown fields: {sorted(unknown)}")
         record = {"type": record_type}
-        if subtype is not None:
-            record["subtype"] = subtype
-        if uuid is not None:
-            record.update(uuid=uuid, parentUuid=parent, isSidechain=False)
-        if timestamp is not None:
-            record["timestamp"] = timestamp
-        if prompt_id is not None:
-            record["promptId"] = prompt_id
-        if origin is not None:
-            record["origin"] = {"kind": origin}
-        if content is not None:
-            record["message"] = {"role": role, "content": content}
-        if is_meta:
+        if fields.get("subtype") is not None:
+            record["subtype"] = fields["subtype"]
+        if fields.get("uuid") is not None:
+            record.update(uuid=fields["uuid"], parentUuid=fields.get("parent"), isSidechain=False)
+        if fields.get("timestamp") is not None:
+            record["timestamp"] = fields["timestamp"]
+        if fields.get("prompt_id") is not None:
+            record["promptId"] = fields["prompt_id"]
+        if fields.get("origin") is not None:
+            record["origin"] = {"kind": fields["origin"]}
+        if fields.get("content") is not None:
+            record["message"] = {"role": fields.get("role", "user"), "content": fields["content"]}
+        if fields.get("is_meta", False):
             record["isMeta"] = True
         return record
 
@@ -96,36 +93,36 @@ class GoalTestSupport(unittest.TestCase):
         records = [
             self.transcript_record(
                 "assistant", uuid="assistant", parent="older", timestamp="2026-10-24T08:59:00.000Z",
-                content=[], role="assistant", prompt_id=None, origin=None, subtype=None, is_meta=False),
+                content=[], role="assistant"),
             self.transcript_record(
                 "system", subtype="stop_hook_summary", uuid="stop", parent="assistant",
-                timestamp="2026-10-24T08:59:30.000Z", prompt_id=None, origin=None, content=None, is_meta=False, role="user"),
+                timestamp="2026-10-24T08:59:30.000Z"),
             self.transcript_record(
                 "system", subtype="turn_duration", uuid="turn", parent="stop",
-                timestamp="2026-10-24T08:59:31.000Z", prompt_id=None, origin=None, content=None, is_meta=False, role="user"),
+                timestamp="2026-10-24T08:59:31.000Z"),
             {"type": "file-history-snapshot", "messageId": "assistant",
              "snapshot": {}, "isSnapshotUpdate": False},
             self.transcript_record(
                 "user", uuid="withdrawn", parent="turn", timestamp="2026-10-24T09:00:00.000Z",
-                prompt_id="withdrawn-prompt", origin="human", content=content, subtype=None, is_meta=False, role="user"),
+                prompt_id="withdrawn-prompt", origin="human", content=content),
             {"type": "api-request", "timestamp": "2026-10-24T09:00:00.100Z"},
             self.transcript_record(
                 "system", subtype="away_summary", uuid="away", parent="turn",
-                timestamp="2026-10-24T09:00:30.000Z", prompt_id=None, origin=None, content=None, is_meta=False, role="user"),
+                timestamp="2026-10-24T09:00:30.000Z"),
             {"type": "queue-operation", "timestamp": "2026-10-24T09:00:31.000Z"},
             self.transcript_record(
                 "system", subtype="scheduled_task_fire", uuid="scheduled", parent="away",
-                timestamp="2026-10-24T09:00:40.000Z", prompt_id=None, origin=None, content=None, is_meta=False, role="user"),
+                timestamp="2026-10-24T09:00:40.000Z"),
             self.transcript_record(
                 "user", uuid="next-user", parent="scheduled", timestamp="2026-10-24T09:01:00.000Z",
-                prompt_id="timer-prompt", content="中性定时提示", is_meta=True, origin=None, subtype=None, role="user"),
+                prompt_id="timer-prompt", content="中性定时提示", is_meta=True),
         ]
         if attachment:
             withdrawn_index = next(index for index, record in enumerate(records)
                                    if record.get("uuid") == "withdrawn")
             records.insert(withdrawn_index + 1, self.transcript_record(
                 "attachment", subtype="total_tokens_reminder", uuid="attachment",
-                parent="withdrawn", timestamp="2026-10-24T09:00:00.050Z", prompt_id=None, origin=None, content=None, is_meta=False, role="user"))
+                parent="withdrawn", timestamp="2026-10-24T09:00:00.050Z"))
         return records
 
     @staticmethod
@@ -306,25 +303,33 @@ class GoalTestSupport(unittest.TestCase):
                     if os.path.samefile(path, descriptor):
                         return
                 except FileNotFoundError:
-                    continue  # 子进程可能刚关闭导入模块时打开的文件。
+                    continue
             time.sleep(0.01)
         self.fail("子进程未在超时前打开已锁住的根目录")
 
     def hook(self, command, payload):
-        payload = {"transcript_path": str(self.projects / self.project_name / f"{payload['session_id']}.jsonl"),
-                   **payload}
-        code, output, errors = self.run_goal(command, session=None, pid=None,
-                                             stdin=json.dumps(payload, ensure_ascii=False))
+        code, output, errors = self.run_hook(command, payload)
         self.assertEqual(code, 0, errors)
         self.assertEqual(output + errors, "", "成功 hook 不向会话注入正文")
+
+    def run_hook(self, command, payload):
+        payload = {"transcript_path": str(self.projects / self.project_name / f"{payload['session_id']}.jsonl"),
+                   **payload}
+        return self.run_goal(command, session=None, pid=None,
+                             stdin=json.dumps(payload, ensure_ascii=False))
 
     def cli_command(self, *arguments):
         environment = os.environ.copy()
         environment["CLAUDE_CODE_SESSION_ID"] = self.session
         environment["CLAUDE_PID"] = str(self.pid)
+        return self.cli_process(*arguments, environment=environment)
+
+    def cli_process(self, *arguments, root=None, cwd=None, stdin=None, environment=None):
+        environment = os.environ.copy() if environment is None else environment
         return subprocess.run([sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"),
-                               "--root", str(self.root), *arguments],
-                              env=environment, capture_output=True, text=True, check=False)
+                               "--root", str(self.root if root is None else root), *arguments],
+                              cwd=cwd, env=environment, input=stdin,
+                              capture_output=True, text=True, check=False)
 
     def live_process(self):
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])

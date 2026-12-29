@@ -1,4 +1,6 @@
+from contextlib import contextmanager
 import fcntl
+from itertools import product
 import shlex
 import shutil
 
@@ -17,30 +19,25 @@ from goal_test_support import (
     sys,
     tempfile,
 )
-from goal_common import read_text
+import goal_common
+from goal_common import consume_inputs, read_text, write_files
 
 
 class GoalTests(GoalTestSupport):
 
     def test_check_rejects_symlinked_inbox_root_and_session(self):
-        original_root = self.root
         for level in ("root", "session"):
             with self.subTest(level=level):
-                self.root = original_root / f"merge-symlink-{level}"
-                self.root.mkdir()
-                self.session = "session-main"
+                self.use_root(f"merge-symlink-{level}")
                 self.project.mkdir(parents=True, exist_ok=True)
                 contract = self.open_goal(f"merge-{level}")
                 outside = self.root.parent / f"merge-outside-{level}"
                 outside.mkdir()
-                try:
-                    with self.symlinked_inbox(level, outside):
-                        code, output, errors = self.command("check")
-                        self.assertEqual(code, 1, output + errors)
-                        self.assertIn("项目 inbox 必须是实际目录", errors)
-                        self.assertTrue((contract / "goal.md").is_file())
-                finally:
-                    self.root = original_root
+                with self.symlinked_inbox(level, outside):
+                    code, output, errors = self.command("check")
+                    self.assertEqual(code, 1, output + errors)
+                    self.assertIn("项目 inbox 必须是实际目录", errors)
+                    self.assertTrue((contract / "goal.md").is_file())
 
     def test_close_merges_inbox_before_rejecting_unhandled_quotes(self):
         contract = self.open_goal("release")
@@ -61,17 +58,41 @@ class GoalTests(GoalTestSupport):
 
     def test_read_text_preserves_filesystem_errors(self):
         path = self.root / "unreadable.md"
-        caught = []
         with mock.patch.object(Path, "read_bytes", side_effect=PermissionError("access denied")):
-            try:
+            with self.assertRaises(PermissionError) as raised:
                 read_text(path)
-            except Exception as error:
-                caught.append(error)
-            else:
-                self.fail("读取失败必须抛出原始文件系统异常")
-        self.assertEqual(len(caught), 1)
-        self.assertIs(type(caught[0]), PermissionError)
-        self.assertEqual(str(caught[0]), "access denied")
+        self.assertIs(type(raised.exception), PermissionError)
+        self.assertEqual(str(raised.exception), "access denied")
+
+    def test_write_files_removes_temporary_file_after_partial_write_failure(self):
+        directory = self.root / "transaction"
+        directory.mkdir()
+        destination = directory / "goal.md"
+        destination.write_text("before", encoding="utf-8")
+        before = self.directory_entries(directory)
+        create_temporary = tempfile.NamedTemporaryFile
+
+        def fail_write(*arguments, **options):
+            output = create_temporary(*arguments, **options)
+            output.write = mock.Mock(side_effect=PermissionError("temporary write failed"))
+            return output
+
+        with mock.patch.object(goal_common.tempfile, "NamedTemporaryFile",
+                               side_effect=fail_write):
+            with self.assertRaisesRegex(PermissionError, "temporary write failed"):
+                write_files({destination: "after"}, [])
+        self.assertEqual(self.directory_entries(directory), before)
+
+    def test_consume_inputs_cleans_empty_claim_slot_when_rename_fails(self):
+        inbox = self.inbox
+        inbox.mkdir(parents=True)
+        (inbox / "1.md").write_text("保留原话", encoding="utf-8")
+        before = self.directory_entries(inbox.parent)
+        with mock.patch.object(Path, "rename", side_effect=PermissionError("claim rename failed")):
+            with self.assertRaisesRegex(PermissionError, "claim rename failed"):
+                with consume_inputs(inbox):
+                    self.fail("失败的领取不能执行主体写入")
+        self.assertEqual(self.directory_entries(inbox.parent), before)
 
     def test_open_creates_directory_and_outputs_exact_timer_prompt(self):
         output = self.succeeds("open", "release", "交付新版本")
@@ -94,12 +115,10 @@ class GoalTests(GoalTestSupport):
         self.assertTrue(self.project.is_symlink())
 
     def test_existing_contract_writes_reject_symlink_project_without_writing_outside(self):
-        original_root = self.root
         for operation in ("add", "update", "dismiss", "accept", "cancel", "close", "adopt",
                           "hook-prompt", "hook-answer"):
             with self.subTest(operation=operation):
-                self.root = original_root / operation
-                self.root.mkdir()
+                self.use_root(operation)
                 contract = self.open_goal("release")
                 self.quote(contract, 1, "发布要求")
                 self.add_task(1)
@@ -136,19 +155,16 @@ class GoalTests(GoalTestSupport):
                 self.assertTrue(self.project.is_symlink())
 
     def test_open_and_adopt_require_exactly_one_session_record_before_writing(self):
-        original_root = self.root
         for command in ("open", "adopt"):
             with self.subTest(command=command):
-                self.root = original_root / command
-                self.root.mkdir()
-                self.session = "session-main"
+                self.use_root(command)
                 if command == "open":
-                    record = self.projects / self.project_name / f"{self.session}.jsonl"
+                    record = self.transcript_path()
                     record.unlink()
                     arguments = ("open", "release", "交付新版本")
                 else:
                     arguments, contract, _ = self.owner_command_with_inbox("adopt")
-                    record = self.projects / self.project_name / f"{self.session}.jsonl"
+                    record = self.transcript_path()
                     record.unlink()
                 for matches in (0, 2):
                     with self.subTest(command=command, matches=matches):
@@ -175,11 +191,8 @@ class GoalTests(GoalTestSupport):
     def test_empty_root_is_rejected_without_using_current_directory(self):
         environment = os.environ.copy()
         environment["CLAUDE_CODE_SESSION_ID"] = self.session
-        result = subprocess.run(
-            [sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"), "--root", "",
-             "open", "release", "交付新版本", "--claude-pid", str(self.pid)],
-            cwd=self.root, env=environment, capture_output=True, text=True, check=False,
-        )
+        result = self.cli_process("open", "release", "交付新版本", "--claude-pid", str(self.pid),
+                                  root="", cwd=self.root, environment=environment)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("--root", result.stderr)
         self.assertEqual(list(self.root.iterdir()), [])
@@ -206,10 +219,8 @@ class GoalTests(GoalTestSupport):
         self.succeeds("update", "T1", "--title", "更新后")
         self.succeeds("dismiss", "2", "--reason", "已答")
         self.succeeds("check")
-        code, output, errors = self.run_goal(
-            "hook-prompt", session=None, pid=None,
-            stdin=json.dumps({"session_id": self.session, "prompt": "取消第二项"}),
-        )
+        code, output, errors = self.run_hook(
+            "hook-prompt", {"session_id": self.session, "prompt": "取消第二项"})
         self.assertEqual((code, output, errors), (0, "", ""))
         self.succeeds("accept", "T1", "--verdict", "通过")
         self.succeeds("cancel", "T2", "--quote", "3")
@@ -221,29 +232,25 @@ class GoalTests(GoalTestSupport):
         trash = self.root / ".runs-cleaner-trash" / "retired-item"
         trash.parent.mkdir()
         contract.parent.rename(trash)
-        before = {path.relative_to(trash): path.read_bytes()
-                  for path in trash.rglob("*") if path.is_file()}
+        before = self.directory_entries(trash)
         self.hook("hook-prompt", {"session_id": self.session, "prompt": "回到 inbox"})
         self.assertEqual((self.inbox / "1.md").read_text(), "回到 inbox")
         self.rejects("adopt", str(trash / "xy-goal"), message="契约目录")
-        self.assertEqual({path.relative_to(trash): path.read_bytes()
-                          for path in trash.rglob("*") if path.is_file()}, before)
+        self.assertEqual(self.directory_entries(trash), before)
 
     def test_close_returns_hooks_to_inbox_and_allows_a_new_contract(self):
         contract = self.open_goal("release")
         self.quote(contract, 1, "第一件事")
         self.succeeds("dismiss", "1", "--reason", "已答")
         self.close_contract(contract)
-        before = {path.relative_to(contract): path.read_bytes()
-                  for path in contract.rglob("*") if path.is_file()}
+        before = self.directory_entries(contract)
         self.hook("hook-prompt", {"session_id": self.session, "prompt": "下一件事"})
         self.assertEqual((self.inbox / "1.md").read_text(), "下一件事")
         self.succeeds("open", "next", "下一件事")
         next_contract = self.project / "20261024-093000-next" / "xy-goal"
         self.assertEqual((next_contract / "quotes" / "1.md").read_text(), "下一件事")
         self.assertFalse(self.inbox.exists())
-        self.assertEqual({path.relative_to(contract): path.read_bytes()
-                          for path in contract.rglob("*") if path.is_file()}, before)
+        self.assertEqual(self.directory_entries(contract), before)
 
     def test_missing_or_non_directory_root_is_refused_without_writes(self):
         original_root = self.root
@@ -277,64 +284,64 @@ class GoalTests(GoalTestSupport):
                         self.assertIn(str(self.root), errors)
 
     def test_waiting_hook_and_open_refuse_deleted_or_replaced_root_without_writes(self):
-        for operation in ("hook-prompt", "open"):
-            with self.subTest(operation=operation):
-                self.assert_waiting_command_refuses_root_change(operation)
-
-    def assert_waiting_command_refuses_root_change(self, operation):
         original_root = self.root
         environment = os.environ.copy()
         environment["CLAUDE_CODE_SESSION_ID"] = self.session
-        for root_type, change in (("directory", "deleted"), ("directory", "replaced"),
-                                  ("symlink", "deleted"), ("symlink", "replaced")):
+        for operation, root_type, change in product(
+                ("hook-prompt", "open"), ("directory", "symlink"), ("deleted", "replaced")):
             with self.subTest(operation=operation, root_type=root_type, change=change):
-                self.run_waiting_root_change_case(original_root, environment,
-                                                  (operation, root_type, change))
+                directory = original_root / f"{operation}-{root_type}-{change}"
+                directory.mkdir()
+                self.root = directory / "root"
+                target = directory / "original" if root_type == "symlink" else self.root
+                target.mkdir()
+                (target / "keep.md").write_bytes(b"original root")
+                replacement = directory / "replacement"
+                replacement.mkdir()
+                (replacement / "keep.md").write_bytes(b"replacement root")
+                if root_type == "symlink":
+                    self.root.symlink_to(target, target_is_directory=True)
+                arguments = (("hook-prompt",) if operation == "hook-prompt" else
+                             ("open", "release", "交付新版本", "--claude-pid", str(self.pid)))
+                with self.waiting_root_command(arguments, environment) as result:
+                    self.replace_waiting_root(root_type, change, directory, replacement)
+                    before = self.directory_entries(directory)
+                self.assertEqual(self.directory_entries(directory), before,
+                                 "根目录失效后不能创建目录或写入文件")
+                if operation == "hook-prompt":
+                    self.assert_hook_error((result["returncode"], result["output"], result["errors"]),
+                                           operation, message=str(self.root),
+                                           record="这次输入没有记入契约。")
+                else:
+                    self.assertEqual((result["returncode"], result["output"]), (1, ""),
+                                     result["output"] + result["errors"])
+                    self.assertIn(str(self.root), result["errors"])
 
-    def run_waiting_root_change_case(self, original_root, environment, scenario):
-        operation, root_type, change = scenario
-        directory = original_root / f"{operation}-{root_type}-{change}"
-        directory.mkdir()
-        self.root = directory / "root"
-        target = directory / "original" if root_type == "symlink" else self.root
-        target.mkdir()
-        (target / "keep.md").write_bytes(b"original root")
-        replacement = directory / "replacement"
-        replacement.mkdir()
-        (replacement / "keep.md").write_bytes(b"replacement root")
-        if root_type == "symlink":
-            self.root.symlink_to(target, target_is_directory=True)
-        arguments = (("hook-prompt",) if operation == "hook-prompt" else
-                     ("open", "release", "交付新版本", "--claude-pid", str(self.pid)))
+    @contextmanager
+    def waiting_root_command(self, arguments, environment):
         descriptor = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX)
-            with tempfile.TemporaryFile(mode="w+", dir=original_root) as incoming:
+            with tempfile.TemporaryFile(mode="w+", dir=self.root.parent) as incoming:
                 json.dump({"session_id": self.session, "prompt": "排在锁后的原话"}, incoming)
                 incoming.seek(0)
-                with subprocess.Popen(
-                    [sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"),
-                     "--root", str(self.root), *arguments],
-                    stdin=incoming, env=environment, text=True,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                ) as process:
+                command = [sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"),
+                           "--root", str(self.root), *arguments]
+                with subprocess.Popen(command, stdin=incoming, env=environment, text=True,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                    result = {}
                     try:
                         # 观察真实 CLI 的目录 fd；父进程持锁，子进程还不能执行命令。
                         self.wait_until_root_is_open(process, descriptor)
-                        self.replace_waiting_root(root_type, change, directory, replacement)
-                        before = {str(path.relative_to(directory)):
-                                  path.read_bytes() if path.is_file() else None
-                                  for path in directory.rglob("*")}
-                        fcntl.flock(descriptor, fcntl.LOCK_UN)
-                        output, errors = process.communicate(timeout=10)
-                        current = {str(path.relative_to(directory)):
-                                   path.read_bytes() if path.is_file() else None
-                                   for path in directory.rglob("*")}
-                        self.assertEqual(current, before, "根目录失效后不能创建目录或写入文件")
-                        self.assert_waiting_command_result(operation, process.returncode, output, errors)
+                        yield result
                     finally:
-                        if process.poll() is None:
+                        fcntl.flock(descriptor, fcntl.LOCK_UN)
+                        try:
+                            output, errors = process.communicate(timeout=10)
+                        except subprocess.TimeoutExpired:
                             process.kill()
+                            output, errors = process.communicate()
+                        result.update(returncode=process.returncode, output=output, errors=errors)
         finally:
             os.close(descriptor)
 
@@ -349,15 +356,6 @@ class GoalTests(GoalTestSupport):
             self.root.rename(directory / "retired")
             replacement.rename(self.root)
 
-    def assert_waiting_command_result(self, operation, returncode, output, errors):
-        if operation == "hook-prompt":
-            self.assert_hook_error((returncode, output, errors), operation,
-                                   message=str(self.root), record="这次输入没有记入契约。")
-        else:
-            self.assertEqual(returncode, 1, output + errors)
-            self.assertEqual(output, "")
-            self.assertIn(str(self.root), errors)
-
     def test_open_refuses_an_existing_contract(self):
         self.open_goal("release")
         self.rejects("open", "other", "另一个目标", message="已有契约")
@@ -368,35 +366,33 @@ class GoalTests(GoalTestSupport):
         self.rejects("show", message="多份契约")
 
     def test_foreign_invalid_or_unreadable_metadata_does_not_block_own_contract(self):
-        original_root = self.root
         for metadata_kind in ("invalid-utf8", "unreadable"):
             with self.subTest(metadata_kind=metadata_kind):
-                self.root = original_root / metadata_kind
-                self.root.mkdir()
-                self.session = "session-main"
+                self.use_root(metadata_kind)
                 contract = self.open_goal("release")
                 foreign = self.project / "foreign-contract" / "xy-goal"
                 foreign.mkdir(parents=True)
                 metadata = foreign / "goal.md"
                 if metadata_kind == "invalid-utf8":
                     metadata.write_bytes(b'target: "\xff"\nsession_id: "foreign-session"\nclaude_pid: "123"\n')
-                    original = metadata.read_bytes()
-                    self.succeeds("check")
-                    self.hook("hook-prompt", {"session_id": self.session, "prompt": "本会话新要求"})
-                    self.hook("hook-answer", {"session_id": self.session, "tool_name": "AskUserQuestion",
-                                               "tool_input": {"question": "继续？"}, "tool_response": "继续"})
-                    self.assertEqual((contract / "quotes" / "1.md").read_text(), "本会话新要求")
-                    self.assertEqual(json.loads((contract / "quotes" / "2.md").read_text())["tool_response"], "继续")
-                    self.assertEqual(metadata.read_bytes(), original)
                 else:
                     metadata.write_text('session_id: "foreign-session"\n')
+                original = metadata.read_bytes()
+                if metadata_kind == "unreadable":
                     metadata.chmod(0)
-                    try:
-                        self.succeeds("check")
-                        self.hook("hook-prompt", {"session_id": self.session, "prompt": "仍能记录"})
-                        self.assertEqual((contract / "quotes" / "1.md").read_text(), "仍能记录")
-                    finally:
-                        metadata.chmod(0o600)
+                try:
+                    self.succeeds("check")
+                    self.hook("hook-prompt", {"session_id": self.session, "prompt": "本会话新要求"})
+                    self.assertEqual((contract / "quotes" / "1.md").read_text(), "本会话新要求")
+                    self.hook("hook-answer", {"session_id": self.session,
+                                               "tool_name": "AskUserQuestion",
+                                               "tool_input": {"question": "继续？"},
+                                               "tool_response": "继续"})
+                    self.assertEqual(json.loads((contract / "quotes" / "2.md").read_text())[
+                        "tool_response"], "继续")
+                finally:
+                    metadata.chmod(0o600)
+                self.assertEqual(metadata.read_bytes(), original)
 
     def test_own_invalid_utf8_metadata_is_still_reported(self):
         contract = self.open_goal("release")
@@ -410,8 +406,7 @@ class GoalTests(GoalTestSupport):
             'title: "手写事项"\ncriteria: "完成要求"\nstate: "在办"\npointer: "无"\n')
         (contract / "links.md").write_text("1 T2\n")
         before = self.files()
-        result = self.run_goal("hook-prompt", session=None, pid=None,
-                               stdin=json.dumps({"session_id": self.session, "prompt": "本次输入"}))
+        result = self.run_hook("hook-prompt", {"session_id": self.session, "prompt": "本次输入"})
         quote = contract / "quotes" / "2.md"
         self.assert_hook_error(result, "hook-prompt", message="原话 1 不存在",
                                record=f"这次输入已记为原话 2（{quote}）。")
@@ -423,11 +418,9 @@ class GoalTests(GoalTestSupport):
         self.succeeds("check")
 
     def test_closing_task_without_final_lf_preserves_fields_and_keeps_hook_working(self):
-        original_root = self.root
         for operation in ("accept", "cancel"):
             with self.subTest(operation=operation):
-                self.root = original_root / operation
-                self.root.mkdir()
+                self.use_root(operation)
                 contract = self.open_goal("release")
                 self.quote(contract, 1, "测试后发布，或取消发布")
                 self.add_task(1)
@@ -521,16 +514,14 @@ class GoalTests(GoalTestSupport):
         self.rejects("close", "--review", str(review), message="指纹")
 
     def test_close_review_fingerprint_covers_nonautomatic_changes(self):
-        self.root = Path(self.temporary.name) / "runs-human-quote"
-        self.root.mkdir()
+        self.use_root("human-quote")
         contract = self.open_goal("human-quote")
         review = self.close_review(contract)
         self.hook("hook-prompt", {"session_id": self.session, "prompt": "用户提出的真实要求"})
         self.succeeds("dismiss", "1", "--reason", "已由作者处理")
         self.rejects("close", "--review", str(review), message="指纹")
 
-        self.root = Path(self.temporary.name) / "runs-machine-manual-reason"
-        self.root.mkdir()
+        self.use_root("machine-manual-reason")
         contract = self.open_goal("machine-manual-reason")
         review = self.close_review(contract)
         timer = f"本次契约：{contract}。按 xy-goal 的「定时自查」一节做"
@@ -540,8 +531,7 @@ class GoalTests(GoalTestSupport):
             "自动：本契约定时提示", "人工标记"), encoding="utf-8")
         self.rejects("close", "--review", str(review), message="指纹")
 
-        self.root = Path(self.temporary.name) / "runs-task-change"
-        self.root.mkdir()
+        self.use_root("task-change")
         contract = self.open_goal("task-change")
         self.quote(contract, 1, "发布要求")
         self.add_task(1)
@@ -681,10 +671,7 @@ class GoalTests(GoalTestSupport):
     def test_cli_reports_missing_session(self):
         environment = os.environ.copy()
         environment.pop("CLAUDE_CODE_SESSION_ID", None)
-        result = subprocess.run(
-            [sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"),
-             "--root", str(self.root), "show"],
-            env=environment, text=True, capture_output=True, check=False)
+        result = self.cli_process("show", environment=environment)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("CLAUDE_CODE_SESSION_ID不能为空", result.stderr)
         self.assertNotIn("Traceback", result.stderr)

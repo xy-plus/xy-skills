@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -11,10 +10,10 @@ from goal_common import (
     TASK_FIELDS,
     Contract,
     GoalError,
+    error_detail,
     find_contract,
-    inbox_directory,
-    incoming_quotes,
     merge_inbox,
+    prepare_inbox,
     publish_contract,
     require_name,
     require_pid,
@@ -36,14 +35,6 @@ from track_and_verify.operations import (
 from contract_takeover.adopt import adopt as adopt_contract
 
 
-@dataclass(frozen=True)
-class ExecutionContext:
-    root: Path
-    session_id: str
-    claude_pid: int | None
-    now: datetime
-
-
 def parser():
     result = argparse.ArgumentParser()
     result.add_argument("--root", required=True)
@@ -61,6 +52,7 @@ def parser():
         commands.add_parser(name)
     adopting = commands.add_parser("adopt")
     adopting.add_argument("directory")
+    # 由 Bash 展开后传入，不依赖进程名、argv[0] 或未公开保证的 CLAUDE_PID 环境变量。
     for command in (opening, adopting):
         command.add_argument("--claude-pid", type=int, required=True,
                              help='在 Claude Code 的 Bash 中用 "$PPID" 显式传入本会话进程号')
@@ -96,20 +88,29 @@ def parser():
     return result
 
 
-def execute(options, *, root, session_id, claude_pid, now):
-    context = ExecutionContext(root, session_id, claude_pid, now)
+def execute(options, root, session_id, now):
     if options.command == "fingerprint":
         return print_contract_fingerprint(options.directory, root)
     found = find_contract(root, session_id)
     if options.command in ("open", "adopt"):
-        return execute_start_command(options, context, found)
+        path = found[0] if found is not None else None
+        if path is not None:
+            require_project_directory(root, path.parents[1])
+        # open/adopt pass Bash's expanded $PPID so the hook path needs no process-id fallback.
+        require_pid(options.claude_pid)
+        if path is not None and not (options.command == "adopt"
+                and Path(options.directory).expanduser().resolve() == path):
+            raise GoalError(f"本会话已有契约：{path}")
+        if options.command == "open":
+            return open_contract(options, root, session_id, now)
+        return adopt_contract(root, options.directory, found, session_id, options.claude_pid)
     if found is None:
         raise GoalError("本会话没有契约")
     path, goal_content = found
     if options.command not in ("show", "check"):
         require_project_directory(root, path.parents[1])
     return execute_contract_command(
-        options, path=path, goal_content=goal_content, session_id=context.session_id)
+        options, path=path, goal_content=goal_content, session_id=session_id)
 
 
 def print_contract_fingerprint(directory, root):
@@ -128,33 +129,17 @@ def print_contract_fingerprint(directory, root):
     return 0
 
 
-def execute_start_command(options, context, found_contract):
-    path = found_contract[0] if found_contract is not None else None
-    if path is not None and options.command not in ("show", "check"):
-        require_project_directory(context.root, path.parents[1])
-    require_pid(context.claude_pid)
-    if path is not None and not (options.command == "adopt"
-            and Path(options.directory).expanduser().resolve() == path):
-        raise GoalError(f"本会话已有契约：{path}")
-    if options.command == "open":
-        return open_contract(options, context)
-    return adopt_contract(context.root, options.directory, found_contract,
-                          context.session_id, context.claude_pid)
-
-
-def open_contract(options, context):
+def open_contract(options, root, session_id, now):
     require_name(options.slug, "slug")
     require_text(options.target, "目标")
-    project = context.root / session_project(context.session_id)
-    path = project / f"{context.now:%Y%m%d-%H%M%S}-{options.slug}" / "xy-goal"
-    inbox = inbox_directory(context.root, project, context.session_id, create=False)
-    quotes, reasons = incoming_quotes(
-        context.root, project, context.session_id, path, 0)
-    metadata = {"target": options.target, "session_id": context.session_id,
-                "claude_pid": str(context.claude_pid)}
+    project = root / session_project(session_id)
+    path = project / f"{now:%Y%m%d-%H%M%S}-{options.slug}" / "xy-goal"
+    inbox, quotes, reasons = prepare_inbox(root, project, session_id, path, 0)
+    metadata = {"target": options.target, "session_id": session_id,
+                "claude_pid": str(options.claude_pid)}
     links = "".join(f"{number} 不必跟进 {reason}\n" for number, reason in reasons.items())
-    publish_contract(context.root, path, metadata=metadata, quotes=quotes, links=links,
-                     input_paths=[inbox] if inbox is not None else [])
+    publish_contract(path, metadata=metadata, quotes=quotes, links=links,
+                     input_path=inbox)
     print(timer_prompt(path))
     return 0
 
@@ -191,9 +176,6 @@ def main(arguments, *, session_id, now):
         root = Path(options.root)
         if not root.is_absolute():
             raise GoalError("--root 必须是绝对路径")
-        # Claude Code 的 Bash 的 $PPID 是本会话 claude。由该 Bash 展开后传入，
-        # 不依赖进程名、argv[0]，也不依赖未公开保证的 CLAUDE_PID 环境变量。
-        claude_pid = options.claude_pid if options.command in ("open", "adopt") else None
         incoming = None
         if options.command.startswith("hook-"):
             incoming = hook_input(options.command)
@@ -209,14 +191,14 @@ def main(arguments, *, session_id, now):
                     print(json.dumps({"decision": "block", "reason": idle_reason, "hookSpecificOutput": {
                         "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}, ensure_ascii=False))
                 return 0
-            return execute(options, root=root, session_id=session_id, claude_pid=claude_pid, now=now)
+            return execute(options, root, session_id, now)
     except Exception as error:
         # Claude Code 只把退出 0 的 hook 输出（additionalContext）交给 agent：退出 1 时
         # stderr 进不了 agent 上下文，UserPromptSubmit 退出 2 还会拦下用户消息（见 README）。
         # 所以运行期 hook 失败输出 JSON、退出 0，不写 stderr；参数语法错误由标准 argparse 退出 2。
         command = options.command if options is not None else None
         if command in HOOK_COMMANDS:
-            detail = str(error) if isinstance(error, GoalError) else f"{type(error).__name__}: {error}"
+            detail = error_detail(error)
             record = "" if isinstance(error, HookRecordError) else "这次输入没有记入契约。原始错误："
             context = f"请优先修复本会话契约或 hook 问题，再做别的。{record}{detail}"
             event = "UserPromptSubmit" if command == "hook-prompt" else "PostToolUse"

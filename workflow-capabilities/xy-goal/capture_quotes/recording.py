@@ -1,5 +1,4 @@
 from pathlib import Path
-from dataclasses import dataclass
 import json
 import re
 import sys
@@ -9,11 +8,11 @@ from goal_common import (
     GoalError,
     automatic_reason,
     encode_links,
+    error_detail,
     find_contract,
-    inbox_directory,
     merge_inbox,
+    next_inbox_quote,
     quote_files,
-    read_inbox,
     read_text,
     require_name,
     require_project_directory,
@@ -26,13 +25,6 @@ from goal_common import (
 
 class HookRecordError(GoalError):
     """原话已完整写入或有残缺文件；消息携带最终记录结果与原始错误。"""
-
-
-@dataclass(frozen=True)
-class WrittenQuote:
-    number: int
-    path: Path
-    text: str
 
 
 def hook_input(command):
@@ -66,14 +58,9 @@ def record_hook(root, session_id, text, transcript_path):
     if found is not None and (reason := idle_timer_reason(root, session_id, text, *found)) is not None:
         return reason
     if found is None:
-        path, contract, directory, number = inbox_record_target(root, session_id, transcript_path)
+        record_inbox_quote(root, session_id, transcript_path, text)
     else:
-        path, contract, directory, number, validation_error = contract_record_target(
-            root, session_id, text, found)
-    quote = write_quote(directory, number, text)
-    if path is not None:
-        classify_recorded_quote(path, contract, validation_error,
-                                WrittenQuote(number, quote, text))
+        record_contract_quote(root, session_id, text, found)
     return None
 
 
@@ -93,7 +80,7 @@ def idle_timer_reason(root, session_id, text, path, goal_content):
     return f"只剩等用户的事，这次自查跳过，没有叫起模型。{waiting}。回话后自动恢复。"
 
 
-def inbox_record_target(root, session_id, transcript_path):
+def record_inbox_quote(root, session_id, transcript_path, text):
     require_text(transcript_path, "hook transcript_path")
     transcript = Path(transcript_path)
     if not transcript.is_absolute():
@@ -101,42 +88,42 @@ def inbox_record_target(root, session_id, transcript_path):
     project_name = require_project_name(transcript.parent.name)
     project = root / project_name
     project.mkdir(exist_ok=True)
-    require_project_directory(root, project)
-    directory = inbox_directory(root, project, session_id, create=True)
-    quotes = read_inbox(root, project, session_id)
-    return None, None, directory, max(quotes, default=0) + 1
+    directory, number = next_inbox_quote(root, project, session_id)
+    write_new_quote(directory / f"{number}.md", text)
 
 
-def contract_record_target(root, session_id, text, found):
+def record_contract_quote(root, session_id, text, found):
     path, goal_content = found
     require_project_directory(root, path.parents[1])
-    validation_error = None
     try:
         contract = Contract(path, goal_content)
+    except (GoalError, OSError) as cause:
+        record_corrupt_contract_quote(root, path, session_id, text, cause)
+    try:
+        contract = merge_inbox(contract, session_id)
     except (GoalError, OSError) as error:
-        contract = None
-        validation_error = error
-    if contract is not None:
-        try:
-            contract = merge_inbox(contract, session_id)
-        except (GoalError, OSError) as error:
-            raise HookRecordError(f"暂存原话并入失败；本次输入尚未记录。原始错误：{error}") from error
-        return path, contract, path / "quotes", max(contract.quotes, default=0) + 1, None
+        raise HookRecordError(
+            f"暂存原话并入失败；本次输入尚未记录。原始错误：{error}") from error
+    quote = path / "quotes" / f"{max(contract.quotes, default=0) + 1}.md"
+    write_new_quote(quote, text)
+    classify_recorded_quote(contract, quote, text)
+
+
+def record_corrupt_contract_quote(root, path, session_id, text, cause):
+    """契约读不出来时也先存下原话，再抛 HookRecordError 说明存在哪里；从不正常返回。"""
     try:
         quotes = quote_files(path / "quotes")
         links_text = read_text(path / "links.md")
     except (GoalError, OSError):
-        stage_corrupt_contract_input(root, path, session_id, text, validation_error)
+        stage_corrupt_contract_input(root, path, session_id, text, cause)
     # 与 parse_links 一样按 splitlines 分行，跳过所有行首编号，避免悬空映射认领新原话。
     reserved = {int(match[0]) for line in links_text.splitlines()
                 if (match := re.match(r"[0-9]+", line)) is not None}
     number = max(quotes.keys() | reserved, default=0) + 1
-    return path, None, path / "quotes", number, validation_error
-
-
-def write_quote(directory, number, text):
-    quote = directory / f"{number}.md"
-    return write_new_quote(quote, text)
+    quote = write_new_quote(path / "quotes" / f"{number}.md", text)
+    detail = error_detail(cause)
+    raise HookRecordError(
+        f"这次输入已记为原话 {number}（{quote}）。原始错误：{detail}") from cause
 
 
 def write_new_quote(quote, text, staged=False):
@@ -149,8 +136,7 @@ def write_new_quote(quote, text, staged=False):
             quote.unlink()
         except Exception as cleanup_error:
             prefix = "暂存原话" if staged else "这次输入的原话文件"
-            detail = (str(error) if staged or isinstance(error, GoalError)
-                      else f"{type(error).__name__}: {error}")
+            detail = str(error) if staged else error_detail(error)
             raise HookRecordError(
                 f"{prefix}可能残缺（{quote}），先删掉它。原始错误：{detail}；"
                 f"删除失败：{type(cleanup_error).__name__}: {cleanup_error}") from error
@@ -158,27 +144,24 @@ def write_new_quote(quote, text, staged=False):
     return quote
 
 
-def classify_recorded_quote(path, contract, validation_error, record):
-    # 原话完整写入就是提交点。校验或分类失败都留给后续处理，不能再删除原话。
+def classify_recorded_quote(contract, quote, text):
+    # 原话完整写入就是提交点。分类失败只报告，原文留给后续处理。
+    number = int(quote.stem)
     try:
-        if validation_error is not None:
-            raise validation_error
-        reason = automatic_reason(record.text, path)
+        reason = automatic_reason(text, contract.path)
         if reason is not None:
-            contract.dismissed[record.number] = reason
+            contract.dismissed[number] = reason
             write_files({contract.path / "links.md": encode_links(contract.links, contract.dismissed)}, [])
     except Exception as error:
-        detail = str(error) if isinstance(error, GoalError) else f"{type(error).__name__}: {error}"
+        detail = error_detail(error)
         raise HookRecordError(
-            f"这次输入已记为原话 {record.number}（{record.path}）。原始错误：{detail}") from error
+            f"这次输入已记为原话 {number}（{quote}）。原始错误：{detail}") from error
 
 
 def stage_corrupt_contract_input(root, contract_path, session_id, text, cause):
     project = contract_path.parents[1]
-    require_project_directory(root, project)
-    inbox = inbox_directory(root, project, session_id, create=True)
-    quote = inbox / f"{max(read_inbox(root, project, session_id), default=0) + 1}.md"
+    inbox, number = next_inbox_quote(root, project, session_id)
+    quote = inbox / f"{number}.md"
     write_new_quote(quote, text, staged=True)
-    detail = str(cause) if cause is not None else "契约原话或关系文件不可读"
     raise HookRecordError(
-        f"这次输入已暂存，修好契约后按原序并入。暂存位置：{quote}。原始错误：{detail}")
+        f"这次输入已暂存，修好契约后按原序并入。暂存位置：{quote}。原始错误：{cause}") from cause

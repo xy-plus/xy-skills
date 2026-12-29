@@ -8,8 +8,7 @@ from goal_common import (
     encode_fields,
     encode_links,
     find_contract,
-    inbox_directory,
-    incoming_quotes,
+    prepare_inbox,
     require_project_directory,
     session_project,
     timer_prompt,
@@ -56,13 +55,12 @@ def take_over_contract(root, path, contract, session_id, claude_pid):
     else:
         raise GoalError("原会话进程还在：先在原会话 CronDelete 并结束它")
     project = root / session_project(session_id)
-    inbox = inbox_directory(root, project, session_id, create=False)
-    quotes, reasons = incoming_quotes(
+    inbox, quotes, reasons = prepare_inbox(
         root, project, session_id, path, max(contract.quotes, default=0))
     contract.metadata.update(session_id=session_id, claude_pid=str(claude_pid))
     contract.dismissed.update(reasons)
     changes = {path / "quotes" / f"{number}.md": text for number, text in quotes.items()}
     changes[path / "goal.md"] = encode_fields(contract.metadata)
     changes[path / "links.md"] = encode_links(contract.links, contract.dismissed)
-    with consume_inputs(root, [inbox] if inbox is not None else []):
+    with consume_inputs(inbox):
         write_files(changes, [])

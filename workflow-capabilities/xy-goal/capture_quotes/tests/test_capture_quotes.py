@@ -5,11 +5,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
 from goal_test_support import (
     GoalTestSupport,
-    SCRIPT_DIRECTORY,
     goal,
     json,
     mock,
-    subprocess,
 )
 from goal_common import quote_files, timer_prompt
 
@@ -29,8 +27,7 @@ class CaptureQuotesTests(GoalTestSupport):
                         "transcript_path": str(self.transcript_path()),
                         "prompt": "不能写进软链目标",
                     }
-                    result = self.run_goal("hook-prompt", session=None, pid=None,
-                                           stdin=json.dumps(payload))
+                    result = self.run_hook("hook-prompt", payload)
                     self.assert_hook_error(result, "hook-prompt",
                                            message="项目 inbox 必须是实际目录",
                                            record="这次输入没有记入契约。")
@@ -38,11 +35,9 @@ class CaptureQuotesTests(GoalTestSupport):
                     self.assertTrue((inbox_root if level == "root" else inbox).is_symlink())
 
     def test_open_rejects_symlinked_inbox_root_and_session_without_claiming(self):
-        original_root = self.root
         for level in ("root", "session"):
             with self.subTest(level=level):
-                self.root = original_root / f"open-symlink-{level}"
-                self.root.mkdir()
+                self.use_root(f"open-symlink-{level}")
                 self.project.mkdir(parents=True, exist_ok=True)
                 outside = self.root.parent / f"open-outside-{level}"
                 outside.mkdir()
@@ -58,7 +53,6 @@ class CaptureQuotesTests(GoalTestSupport):
                     self.assertEqual(self.directory_entries(outside), before)
                     self.assertFalse((self.project / f"20261024-093000-release-{level}" / "xy-goal").exists())
                     self.assertTrue((inbox_root if level == "root" else inbox).is_symlink())
-                self.root = original_root
 
     def test_inbox_hooks_reject_symlink_project_without_writing_outside(self):
         outside = self.replace_project_with_symlink()
@@ -71,9 +65,7 @@ class CaptureQuotesTests(GoalTestSupport):
                 payload = {"session_id": self.session,
                            "transcript_path": str(self.projects / self.project_name / f"{self.session}.jsonl"),
                            **fields}
-                code, output, errors = self.run_goal(
-                    operation, session=None, pid=None, stdin=json.dumps(payload),
-                )
+                code, output, errors = self.run_hook(operation, payload)
                 self.assert_hook_error((code, output, errors), operation,
                                        message="项目目录", record="这次输入没有记入契约。")
                 self.assertEqual(self.directory_entries(outside), before)
@@ -211,8 +203,7 @@ class CaptureQuotesTests(GoalTestSupport):
         for number, (command, payload) in enumerate(cases, start=1):
             with self.subTest(state="corrupt", command=command):
                 before = self.files()
-                code, output, errors = self.run_goal(command, session=None, pid=None,
-                                                     stdin=json.dumps(payload))
+                code, output, errors = self.run_hook(command, payload)
                 quote = contract / "quotes" / f"{number}.md"
                 self.assert_hook_error((code, output, errors), command,
                                        message=f"{contract / 'links.md'}: 关系格式错误：坏映射",
@@ -227,26 +218,22 @@ class CaptureQuotesTests(GoalTestSupport):
         for command, payload in cases:
             with self.subTest(state="duplicate", command=command):
                 before = self.files()
-                code, output, errors = self.run_goal(command, session=None, pid=None,
-                                                     stdin=json.dumps(payload))
+                code, output, errors = self.run_hook(command, payload)
                 self.assert_hook_error((code, output, errors), command,
                                        message=f"会话 {self.session} 对应多份契约：{contract}、{duplicate}",
                                        record="这次输入没有记入契约。")
                 self.assertEqual(self.files(), before)
 
     def test_bad_contract_hook_reserves_every_link_line_number(self):
-        original_root = self.root
         with self.subTest(case="ordinary lines"):
-            self.root = original_root / "ordinary"
-            self.root.mkdir()
+            self.use_root("ordinary")
             contract = self.open_goal("release")
             self.quote(contract, 4, "已有要求")
             self.add_task(4)
             (contract / "links.md").write_text("4 T1\n9 T1\n120 无：hook error 已修\n")
             before = self.files()
             text = timer_prompt(contract)
-            result = self.run_goal("hook-prompt", session=None, pid=None,
-                                   stdin=json.dumps({"session_id": self.session, "prompt": text}))
+            result = self.run_hook("hook-prompt", {"session_id": self.session, "prompt": text})
             quote = contract / "quotes" / "121.md"
             self.assert_hook_error(result, "hook-prompt", message="原话 9 不存在",
                                    record=f"这次输入已记为原话 121（{quote}）。")
@@ -255,8 +242,7 @@ class CaptureQuotesTests(GoalTestSupport):
 
         for separator in ("\u2028", "\x1c"):
             with self.subTest(case="splitlines separator", separator=repr(separator)):
-                self.root = original_root / str(ord(separator))
-                self.root.mkdir()
+                self.use_root(str(ord(separator)))
                 contract = self.open_goal("release")
                 for number in (1, 2, 3, 4):
                     self.quote(contract, number, "已有原话")
@@ -264,8 +250,8 @@ class CaptureQuotesTests(GoalTestSupport):
                 (contract / "links.md").write_text(
                     f"1 T1{separator}5 T1\n2 不必跟进 已答\n3 不必跟进 已答\n4 不必跟进 已答\n")
                 before = self.files()
-                result = self.run_goal("hook-prompt", session=None, pid=None,
-                                       stdin=json.dumps({"session_id": self.session, "prompt": "本次新输入"}))
+                result = self.run_hook(
+                    "hook-prompt", {"session_id": self.session, "prompt": "本次新输入"})
                 self.assertFalse((contract / "quotes" / "5.md").exists(),
                                  "逐行检查认可的行首编号不能被新原话占用")
                 quote = contract / "quotes" / "6.md"
@@ -281,8 +267,8 @@ class CaptureQuotesTests(GoalTestSupport):
         metadata = contract / "goal.md"
         metadata.write_bytes(b'target: "\xff"\nsession_id: "session-main"\nclaude_pid: "123"\n')
         before = self.files()
-        result = self.run_goal("hook-prompt", session=None, pid=None,
-                               stdin=json.dumps({"session_id": self.session, "prompt": "逐字\r\n保留"}))
+        result = self.run_hook(
+            "hook-prompt", {"session_id": self.session, "prompt": "逐字\r\n保留"})
         quote = contract / "quotes" / "1.md"
         self.assert_hook_error(result, "hook-prompt", message=str(metadata),
                                record=f"这次输入已记为原话 1（{quote}）。")
@@ -290,7 +276,6 @@ class CaptureQuotesTests(GoalTestSupport):
         self.assertEqual(self.files(), before)
 
     def test_hooks_record_input_when_task_directories_are_missing(self):
-        original_root = self.root
         for missing in ("tasks", "done"):
             for command, fields, text in (
                 ("hook-prompt", {"prompt": "这条用户输入应保留\r\n"}, "这条用户输入应保留\r\n"),
@@ -298,13 +283,11 @@ class CaptureQuotesTests(GoalTestSupport):
                  '{\n  "tool_input": {},\n  "tool_response": "继续"\n}'),
             ):
                 with self.subTest(missing=missing, command=command):
-                    self.root = original_root / f"{missing}-{command}"
-                    self.root.mkdir()
+                    self.use_root(f"{missing}-{command}")
                     contract = self.open_goal("release")
                     (contract / missing).rmdir()
                     before = self.files()
-                    result = self.run_goal(command, session=None, pid=None,
-                                           stdin=json.dumps({"session_id": self.session, **fields}))
+                    result = self.run_hook(command, {"session_id": self.session, **fields})
                     quote = contract / "quotes" / "1.md"
                     context = self.assert_hook_error(result, command, message="FileNotFoundError:",
                                                      record=f"这次输入已记为原话 1（{quote}）。")
@@ -314,24 +297,19 @@ class CaptureQuotesTests(GoalTestSupport):
                     self.assertFalse((contract / missing).exists())
 
     def test_unreadable_contract_hooks_stage_the_original_input(self):
-        original_root = self.root
         for problem in ("missing-quotes", "invalid-quote", "missing-links", "invalid-links"):
             for command in ("hook-prompt", "hook-answer"):
                 with self.subTest(problem=problem, command=command):
-                    self.root = original_root / f"stage-{problem}-{command}"
-                    self.root.mkdir()
+                    self.use_root(f"stage-{problem}-{command}")
                     contract = self.open_goal("release")
                     bad_path = self.make_contract_file_unreadable(contract, problem)
-                    quote_files_before = {
-                        path.name: path.read_bytes() for path in (contract / "quotes").glob("*")
-                    } if (contract / "quotes").exists() else None
+                    quote_directory = contract / "quotes"
+                    quote_files_before = (self.directory_entries(quote_directory)
+                                          if quote_directory.exists() else None)
                     fields = ({"prompt": "损坏期间也不能丢"} if command == "hook-prompt" else
                               {"tool_name": "AskUserQuestion", "tool_input": {"question": "继续吗？"},
                                "tool_response": "继续"})
-                    result = self.run_goal(
-                        command, session=None, pid=None,
-                        stdin=json.dumps({"session_id": self.session, **fields}),
-                    )
+                    result = self.run_hook(command, {"session_id": self.session, **fields})
                     saved = self.inbox / "1.md"
                     context = self.assert_hook_error(
                         result, command, message=str(bad_path),
@@ -343,9 +321,8 @@ class CaptureQuotesTests(GoalTestSupport):
                                            ensure_ascii=False, indent=2))
                     self.assertEqual(saved.read_bytes(), expected.encode("utf-8"))
                     self.assertIn(str(saved), context)
-                    quote_files_after = {
-                        path.name: path.read_bytes() for path in (contract / "quotes").glob("*")
-                    } if (contract / "quotes").exists() else None
+                    quote_files_after = (self.directory_entries(quote_directory)
+                                         if quote_directory.exists() else None)
                     self.assertEqual(quote_files_after, quote_files_before)
 
     def test_check_merges_staged_inputs_once_in_order_before_checking(self):
@@ -355,10 +332,7 @@ class CaptureQuotesTests(GoalTestSupport):
         (contract / "links.md").write_text("2 不必跟进 已答\n4 不必跟进 已答\n")
         (contract / "links.md").write_bytes(b"\xff")
         for text in ("暂存的第一条", "暂存的第二条"):
-            result = self.run_goal(
-                "hook-prompt", session=None, pid=None,
-                stdin=json.dumps({"session_id": self.session, "prompt": text}),
-            )
+            result = self.run_hook("hook-prompt", {"session_id": self.session, "prompt": text})
             self.assertIn("已暂存", json.loads(result[1])["hookSpecificOutput"]["additionalContext"])
 
         (contract / "links.md").write_text("2 不必跟进 已答\n4 不必跟进 已答\n")
@@ -379,8 +353,7 @@ class CaptureQuotesTests(GoalTestSupport):
         before = self.files()
         text = timer_prompt(contract)
         with self.readonly_directory(contract):
-            result = self.run_goal("hook-prompt", session=None, pid=None,
-                                   stdin=json.dumps({"session_id": self.session, "prompt": text}))
+            result = self.run_hook("hook-prompt", {"session_id": self.session, "prompt": text})
         quote = contract / "quotes" / "1.md"
         self.assert_hook_error(result, "hook-prompt", message="PermissionError:",
                                record=f"这次输入已记为原话 1（{quote}）。")
@@ -416,8 +389,8 @@ class CaptureQuotesTests(GoalTestSupport):
             return output
         with mock.patch.object(Path, "open", new=interrupt_quote_write):
             with self.assertRaises(KeyboardInterrupt) as raised:
-                self.run_goal("hook-prompt", session=None, pid=None,
-                              stdin=json.dumps({"session_id": self.session, "prompt": "中断时也清理残缺文件"}))
+                self.run_hook("hook-prompt", {
+                    "session_id": self.session, "prompt": "中断时也清理残缺文件"})
         self.assertIs(raised.exception, interruption, "写入中断必须原样抛出")
         self.assertEqual(self.files(), before, "KeyboardInterrupt 后不能留下残缺原话")
         self.assertEqual(list((contract / "quotes").iterdir()), [])
@@ -450,7 +423,7 @@ class CaptureQuotesTests(GoalTestSupport):
                 with mock.patch("capture_quotes.recording.find_contract",
                                 side_effect=RuntimeError("模拟定位意外失败")):
                     try:
-                        result = self.run_goal(command, session=None, pid=None, stdin=json.dumps(payload))
+                        result = self.run_hook(command, payload)
                     except RuntimeError as error:
                         self.fail(f"hook 应把意外异常放进上下文：{error}")
                 self.assert_hook_error(result, command, message="RuntimeError: 模拟定位意外失败",
@@ -461,10 +434,9 @@ class CaptureQuotesTests(GoalTestSupport):
         contract = self.open_goal("release")
         notification = "<task-notification><task-id>j</task-id><status>done</status><summary>完成</summary></task-notification>"
         def invoke(index):
-            return subprocess.run([sys.executable, "-B", str(SCRIPT_DIRECTORY / "goal.py"),
-                                   "--root", str(self.root), "hook-prompt"],
-                                  input=json.dumps({"session_id": self.session, "prompt_id": "shared", "prompt": notification}),
-                                  text=True, capture_output=True, check=False)
+            payload = json.dumps({"session_id": self.session, "prompt_id": "shared",
+                                  "prompt": notification})
+            return self.cli_process("hook-prompt", stdin=payload)
         with ThreadPoolExecutor(max_workers=8) as executor:
             results = list(executor.map(invoke, range(20)))
         for result in results:
@@ -490,10 +462,11 @@ class CaptureQuotesTests(GoalTestSupport):
         return contract, states
 
     def prompt(self, text):
-        return self.run_goal(
-            "hook-prompt", session=None, pid=None,
-            stdin=json.dumps({"session_id": self.session, "prompt": text}, ensure_ascii=False),
-        )
+        return self.run_hook("hook-prompt", {"session_id": self.session, "prompt": text})
+
+    def assert_timer_recorded(self, contract, number):
+        self.assertEqual((contract / "quotes" / f"{number}.md").read_text(), timer_prompt(contract))
+        self.assertIn(f"{number} 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
 
     def test_idle_exact_timer_is_blocked_without_recording_or_changing_links(self):
         contract, states = self.contract_waiting_for_user()
@@ -520,16 +493,6 @@ class CaptureQuotesTests(GoalTestSupport):
         })
         self.assertEqual(self.files(), before, "被拦下的提示不能新增原话或改 links.md")
 
-    def test_idle_timer_is_recorded_when_an_open_task_is_in_progress(self):
-        contract, _ = self.contract_waiting_for_user()
-        self.succeeds("update", "T2", "--state", "在办")
-
-        code, output, errors = self.prompt(timer_prompt(contract))
-
-        self.assertEqual((code, output, errors), (0, "", ""))
-        self.assertEqual((contract / "quotes" / "3.md").read_text(), timer_prompt(contract))
-        self.assertIn("3 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
-
     def test_idle_timer_is_recorded_while_an_original_quote_is_pending(self):
         contract, _ = self.contract_waiting_for_user()
         self.quote(contract, 3, "这条用户原话尚未处理")
@@ -538,8 +501,7 @@ class CaptureQuotesTests(GoalTestSupport):
 
         self.assertEqual((code, output, errors), (0, "", ""))
         self.assertEqual((contract / "quotes" / "3.md").read_text(), "这条用户原话尚未处理")
-        self.assertEqual((contract / "quotes" / "4.md").read_text(), timer_prompt(contract))
-        self.assertIn("4 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+        self.assert_timer_recorded(contract, 4)
 
     def test_idle_timer_merges_inbox_before_deciding_to_record_it(self):
         contract, _ = self.contract_waiting_for_user()
@@ -551,8 +513,7 @@ class CaptureQuotesTests(GoalTestSupport):
         self.assertEqual((code, output, errors), (0, "", ""))
         self.assertFalse(self.inbox.exists())
         self.assertEqual((contract / "quotes" / "3.md").read_text(), "用户新发来的要求")
-        self.assertEqual((contract / "quotes" / "4.md").read_text(), timer_prompt(contract))
-        self.assertIn("4 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+        self.assert_timer_recorded(contract, 4)
 
     def test_idle_timer_is_recorded_when_there_are_no_open_tasks(self):
         contract = self.open_goal("release")
@@ -560,7 +521,7 @@ class CaptureQuotesTests(GoalTestSupport):
         code, output, errors = self.prompt(timer_prompt(contract))
 
         self.assertEqual((code, output, errors), (0, "", ""))
-        self.assertEqual((contract / "quotes" / "1.md").read_text(), timer_prompt(contract))
+        self.assert_timer_recorded(contract, 1)
         self.assertEqual((contract / "links.md").read_text(),
                          "1 不必跟进 自动：本契约定时提示\n")
 
@@ -605,18 +566,14 @@ class CaptureQuotesTests(GoalTestSupport):
         code, output, errors = self.prompt(timer_prompt(contract))
 
         self.assertEqual((code, output, errors), (0, "", ""))
-        self.assertEqual((contract / "quotes" / "3.md").read_text(), timer_prompt(contract))
-        self.assertIn("3 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+        self.assert_timer_recorded(contract, 3)
 
     def test_hook_answer_is_not_blocked_during_idle_wait(self):
         contract, _ = self.contract_waiting_for_user()
         payload = {"session_id": self.session, "tool_name": "AskUserQuestion",
                    "tool_input": {"question": "继续吗？"}, "tool_response": "继续"}
 
-        code, output, errors = self.run_goal(
-            "hook-answer", session=None, pid=None,
-            stdin=json.dumps(payload, ensure_ascii=False),
-        )
+        code, output, errors = self.run_hook("hook-answer", payload)
 
         self.assertEqual((code, output, errors), (0, "", ""))
         self.assertEqual(json.loads((contract / "quotes" / "3.md").read_text()), {

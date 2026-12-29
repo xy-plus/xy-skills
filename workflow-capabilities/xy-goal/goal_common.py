@@ -18,10 +18,16 @@ RELINK_USAGE = "；用 relink [<事项> --source <编号>…] 修复，编号看
 LINE_BREAKS = "\n\r\v\f\x1c\x1d\x1e\u0085\u2028\u2029"
 PID_USAGE = ('请在 Claude Code 的 Bash 工具中运行，在 open/adopt 命令后传入 '
              '--claude-pid "$PPID"（由该 Bash 展开）')
+PROJECT_DIRECTORY_ERROR = "项目目录必须是根目录下的真实目录，不能是软链接"
+INBOX_DIRECTORY_ERROR = "项目 inbox 必须是实际目录，不能是软链接"
 
 
 class GoalError(ValueError):
     """可向调用者直接说明的契约或用法错误。"""
+
+
+def error_detail(error):
+    return str(error) if isinstance(error, GoalError) else f"{type(error).__name__}: {error}"
 
 
 def encode_fields(values):
@@ -114,9 +120,7 @@ def write_files(changes, removals):
     committed = []
     try:
         for path, content in changes.items():
-            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".goal-", delete=False) as output:
-                staged[path] = Path(output.name)
-                output.write(content.encode("utf-8"))
+            staged[path] = write_temporary_file(path, content.encode("utf-8"))
         for path, temporary in staged.items():
             os.replace(temporary, path)
             committed.append(path)
@@ -128,9 +132,7 @@ def write_files(changes, removals):
             if originals[path] is None:
                 path.unlink(missing_ok=True)
             else:
-                with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".goal-", delete=False) as output:
-                    temporary = Path(output.name)
-                    output.write(originals[path])
+                temporary = write_temporary_file(path, originals[path])
                 try:
                     os.replace(temporary, path)
                 finally:
@@ -139,6 +141,18 @@ def write_files(changes, removals):
     finally:
         for temporary in staged.values():
             temporary.unlink(missing_ok=True)
+
+
+def write_temporary_file(path, content):
+    output = tempfile.NamedTemporaryFile(dir=path.parent, prefix=".goal-", delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            output.write(content)
+        return temporary
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def encode_links(links, dismissed):
@@ -303,8 +317,9 @@ def require_project_name(name):
 
 def require_project_directory(root, project):
     # 清理器不沿项目软链走；写入也只接受根下的真实项目目录。
-    if project.parent != root or not stat.S_ISDIR(project.lstat().st_mode):
-        raise GoalError(f"项目目录必须是根目录下的真实目录，不能是软链接：{project}")
+    if project.parent != root:
+        raise GoalError(f"{PROJECT_DIRECTORY_ERROR}：{project}")
+    actual_directory(project, PROJECT_DIRECTORY_ERROR)
 
 
 def session_project(session_id):
@@ -315,75 +330,57 @@ def session_project(session_id):
     return require_project_name(records[0].parent.name)
 
 
-def actual_directory(path, error_message, *, create):
-    if create:
-        try:
-            path.mkdir()
-        except FileExistsError:
-            pass
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        return False
-    if not stat.S_ISDIR(mode):
+def actual_directory(path, error_message):
+    if not stat.S_ISDIR(path.lstat().st_mode):
         raise GoalError(f"{error_message}：{path}")
-    return True
 
 
 def inbox_directory(root, project, session_id, *, create):
     """Return an actual inbox directory, rejecting symlinks at both levels."""
     require_name(session_id, "inbox 会话 id")
-    if project.parent != root:
-        raise GoalError(f"项目目录必须是根目录下的真实目录，不能是软链接：{project}")
-    if not actual_directory(project, "项目目录必须是根目录下的真实目录，不能是软链接",
-                            create=False):
+    try:
+        require_project_directory(root, project)
+    except FileNotFoundError:
         if create:
             raise GoalError(f"项目目录不存在，不能创建 inbox：{project}")
         return None
 
     inbox_root = project / "xy-goal-inbox"
-    message = "项目 inbox 必须是实际目录，不能是软链接"
-    if not actual_directory(inbox_root, message, create=create):
-        return None
     inbox = inbox_root / session_id
-    return inbox if actual_directory(inbox, message, create=create) else None
+    for directory in (inbox_root, inbox):
+        if create:
+            try:
+                directory.mkdir()
+            except FileExistsError:
+                pass
+        try:
+            actual_directory(directory, INBOX_DIRECTORY_ERROR)
+        except FileNotFoundError:
+            if create:
+                raise
+            return None
+    return inbox
 
 
-def checked_inbox_path(root, inbox):
-    project = inbox.parent.parent
-    if inbox.parent != project / "xy-goal-inbox":
-        raise GoalError(f"项目 inbox 路径不符合约定：{inbox}")
-    actual = inbox_directory(root, project, inbox.name, create=False)
-    if actual is None:
-        raise GoalError(f"项目 inbox 不存在：{inbox}")
-    return actual
+def prepare_inbox(root, project, session_id, contract, last_number):
+    inbox = inbox_directory(root, project, session_id, create=False)
+    quotes = quote_files(inbox) if inbox is not None else {}
+    imported = dict(enumerate(quotes.values(), start=last_number + 1))
+    reasons = {number: reason for number, text in imported.items()
+               if (reason := automatic_reason(text, contract)) is not None}
+    return inbox, imported, reasons
 
 
-def read_inbox(root, project, session_id):
-    directory = inbox_directory(root, project, session_id, create=False)
-    return quote_files(directory) if directory is not None else {}
-
-
-def incoming_quotes(root, project, session_id, contract, last_number):
-    quotes = read_inbox(root, project, session_id)
-    imported, reasons = {}, {}
-    for number, text in enumerate(quotes.values(), start=last_number + 1):
-        imported[number] = text
-        reason = automatic_reason(text, contract)
-        if reason is not None:
-            reasons[number] = reason
-    return imported, reasons
+def next_inbox_quote(root, project, session_id):
+    inbox = inbox_directory(root, project, session_id, create=True)
+    return inbox, max(quote_files(inbox), default=0) + 1
 
 
 def merge_inbox(contract, session_id):
     """Import staged hook input before the next hook or explicit check."""
     root = contract.path.parents[2]
     project = contract.path.parents[1]
-    require_project_directory(root, project)
-    inbox = inbox_directory(root, project, session_id, create=False)
-    if inbox is None:
-        return contract
-    quotes, reasons = incoming_quotes(
+    inbox, quotes, reasons = prepare_inbox(
         root, project, session_id, contract.path, max(contract.quotes, default=0))
     if not quotes:
         return contract
@@ -392,7 +389,7 @@ def merge_inbox(contract, session_id):
     dismissed = dict(contract.dismissed)
     dismissed.update(reasons)
     changes[contract.path / "links.md"] = encode_links(contract.links, dismissed)
-    with consume_inputs(root, [inbox]):
+    with consume_inputs(inbox):
         write_files(changes, [])
     return Contract(contract.path, (contract.path / "goal.md").read_bytes())
 
@@ -408,33 +405,29 @@ def remove_temporary_path(path):
 
 
 @contextmanager
-def consume_inputs(root, paths):
+def consume_inputs(inbox):
     """输入先移出可领取的位置；主体失败放回，成功后删除失败只警告。"""
-    moved = []
+    if inbox is None:
+        yield
+        return
+    destination = Path(tempfile.mkdtemp(dir=inbox.parent, prefix=".goal-inputs-"))
+    destination.rmdir()
+    # 同一父目录内改名，不改目录的 ..；只读 inbox 也能先移出领取位置。
+    inbox.rename(destination)
     try:
-        for source in paths:
-            source = checked_inbox_path(root, source)
-            # 同一父目录内改名，不改目录的 ..；只读 inbox 也能先移出领取位置。
-            destination = Path(tempfile.mkdtemp(dir=source.parent, prefix=".goal-inputs-"))
-            destination.rmdir()
-            source.rename(destination)
-            moved.append((source, destination))
         yield
     except BaseException:
-        # 若回滚本身失败，不删除临时位置的原件，让错误路径指出残留位置。
-        for source, destination in reversed(moved):
-            destination.rename(source)
+        # 放回失败时不删除临时位置的原件，让错误路径指出残留位置。
+        destination.rename(inbox)
         raise
-    else:
-        for _, destination in moved:
-            remove_temporary_path(destination)
+    remove_temporary_path(destination)
 
 
-# Keep the values as named inputs; the spec rejects a one-off container for this call.
-def publish_contract(root, destination, *, metadata, quotes, links, input_paths):  # noqa: PLR0913
+def publish_contract(destination, *, metadata, quotes, links, input_path):
     """先在临时目录写完并重新读取校验，再发布。失败时不留下新契约。"""
     item = destination.parent
     project = item.parent
+    root = project.parent
     project.mkdir(exist_ok=True)
     require_project_directory(root, project)
     if item.exists():
@@ -451,7 +444,7 @@ def publish_contract(root, destination, *, metadata, quotes, links, input_paths)
         (staging / "links.md").write_text(links, encoding="utf-8")
         Contract(staging, (staging / "goal.md").read_bytes())
         # 最后的 rename 是主体提交点；此前的输入移动均可恢复，此后只做尽力清理。
-        with consume_inputs(root, input_paths):
+        with consume_inputs(input_path):
             staging.parent.rename(item)
     finally:
         remove_temporary_path(temporary)
