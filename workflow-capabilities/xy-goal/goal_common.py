@@ -435,6 +435,9 @@ def publish_contract(root, destination, *, metadata, quotes, links, input_path):
     """先在临时目录写完并重新读取校验，再发布。失败时不留下新契约。"""
     item = destination.parent
     project = item.parent
+    # 先核对再建目录，不在根目录外留下空目录。
+    if project.parent != root:
+        raise GoalError(f"{PROJECT_DIRECTORY_ERROR}：{project}")
     project.mkdir(exist_ok=True)
     require_project_directory(root, project)
     if item.exists():
