@@ -94,6 +94,23 @@ class GoalTests(GoalTestSupport):
                     self.fail("失败的领取不能执行主体写入")
         self.assertEqual(self.directory_entries(inbox.parent), before)
 
+    def test_consume_inputs_refuses_path_replaced_by_symlink_after_preparation(self):
+        for level in ("project", "inbox-root", "session"):
+            with self.subTest(level=level):
+                self.use_root(level)
+                self.inbox.mkdir(parents=True)
+                replaced = {"project": self.project, "inbox-root": self.inbox.parent,
+                            "session": self.inbox}[level]
+                outside = self.base_root / f"outside-{level}"
+                replaced.rename(outside)
+                (outside / "keep.md").write_bytes(b"outside data must stay unchanged")
+                replaced.symlink_to(outside, target_is_directory=True)
+                before = self.directory_entries(outside)
+                with self.assertRaisesRegex(goal_common.GoalError, "不能是软链接"):
+                    with consume_inputs(self.inbox):
+                        self.fail("准备后被换成软链的路径不能领取")
+                self.assertEqual(self.directory_entries(outside), before)
+
     def test_open_creates_directory_and_outputs_exact_timer_prompt(self):
         output = self.succeeds("open", "release", "交付新版本")
         contract = self.project / "20261024-093000-release" / "xy-goal"
