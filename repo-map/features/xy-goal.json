@@ -27,7 +27,7 @@
     },
     {
       "id": "xy-goal-inactive-expiry",
-      "text": "未关闭的契约在 30 天无活动后清理；超过期限回来可能需要重新说明目标。"
+      "text": "只剩等我决定或未关闭的契约在 30 天无活动后清理；超过期限回来可能需要重新说明目标。"
     },
     {
       "id": "scheduled-review-half-hour-check",
@@ -38,8 +38,8 @@
       "text": "每次定时自查后复盘空等、返工和多余动作，并据此调整后续做法。"
     },
     {
-      "id": "scheduled-review-idle-hook-block",
-      "text": "只剩等用户的开放事项且没有未处理原话时，hook 拦下完全匹配的定时提示，不叫起模型；定时器和契约保留，用户回话或事项恢复在办后自查自动恢复。"
+      "id": "scheduled-review-pause-for-user",
+      "text": "只剩等我决定的事时，定时自查不再叫起模型、不花 token；我回话后自动恢复，我发的消息不会被拦。"
     }
   ],
   "children": [
