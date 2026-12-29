@@ -138,7 +138,7 @@ def open_contract(options, root, session_id, now):
     metadata = {"target": options.target, "session_id": session_id,
                 "claude_pid": str(options.claude_pid)}
     links = "".join(f"{number} 不必跟进 {reason}\n" for number, reason in reasons.items())
-    publish_contract(path, metadata=metadata, quotes=quotes, links=links,
+    publish_contract(root, path, metadata=metadata, quotes=quotes, links=links,
                      input_path=inbox)
     print(timer_prompt(path))
     return 0

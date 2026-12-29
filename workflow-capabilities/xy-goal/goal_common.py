@@ -389,7 +389,7 @@ def merge_inbox(contract, session_id):
     dismissed = dict(contract.dismissed)
     dismissed.update(reasons)
     changes[contract.path / "links.md"] = encode_links(contract.links, dismissed)
-    with consume_inputs(inbox):
+    with consume_inputs(root, inbox):
         write_files(changes, [])
     return Contract(contract.path, (contract.path / "goal.md").read_bytes())
 
@@ -405,15 +405,17 @@ def remove_temporary_path(path):
 
 
 @contextmanager
-def consume_inputs(inbox):
+def consume_inputs(root, inbox):
     """输入先移出可领取的位置；主体失败放回，成功后删除失败只警告。"""
     if inbox is None:
         yield
         return
-    # 准备时核过的路径可能已被换成软链，顺着它会移走并删掉外部文件；移走前再核一次。
-    if inbox.parent.name != "xy-goal-inbox":
+    # 移走后会删掉原目录，所以移走前以调用方给的 root 为准再核一次：路径不在约定位置，
+    # 或准备后被换成软链，都不能领取，免得移走并删掉外部文件。
+    project = inbox.parent.parent
+    if inbox.parent != project / "xy-goal-inbox":
         raise GoalError(f"项目 inbox 路径不符合约定：{inbox}")
-    if inbox_directory(inbox.parents[2], inbox.parents[1], inbox.name, create=False) is None:
+    if inbox_directory(root, project, inbox.name, create=False) is None:
         raise GoalError(f"项目 inbox 不存在：{inbox}")
     destination = Path(tempfile.mkdtemp(dir=inbox.parent, prefix=".goal-inputs-"))
     destination.rmdir()
@@ -428,11 +430,11 @@ def consume_inputs(inbox):
     remove_temporary_path(destination)
 
 
-def publish_contract(destination, *, metadata, quotes, links, input_path):
+# Keep the values as named inputs; the spec rejects a one-off container for this call.
+def publish_contract(root, destination, *, metadata, quotes, links, input_path):  # noqa: PLR0913
     """先在临时目录写完并重新读取校验，再发布。失败时不留下新契约。"""
     item = destination.parent
     project = item.parent
-    root = project.parent
     project.mkdir(exist_ok=True)
     require_project_directory(root, project)
     if item.exists():
@@ -449,7 +451,7 @@ def publish_contract(destination, *, metadata, quotes, links, input_path):
         (staging / "links.md").write_text(links, encoding="utf-8")
         Contract(staging, (staging / "goal.md").read_bytes())
         # 最后的 rename 是主体提交点；此前的输入移动均可恢复，此后只做尽力清理。
-        with consume_inputs(input_path):
+        with consume_inputs(root, input_path):
             staging.parent.rename(item)
     finally:
         remove_temporary_path(temporary)

@@ -90,7 +90,7 @@ class GoalTests(GoalTestSupport):
         before = self.directory_entries(inbox.parent)
         with mock.patch.object(Path, "rename", side_effect=PermissionError("claim rename failed")):
             with self.assertRaisesRegex(PermissionError, "claim rename failed"):
-                with consume_inputs(inbox):
+                with consume_inputs(self.root, inbox):
                     self.fail("失败的领取不能执行主体写入")
         self.assertEqual(self.directory_entries(inbox.parent), before)
 
@@ -107,20 +107,25 @@ class GoalTests(GoalTestSupport):
                 replaced.symlink_to(outside, target_is_directory=True)
                 before = self.directory_entries(outside)
                 with self.assertRaisesRegex(goal_common.GoalError, "不能是软链接"):
-                    with consume_inputs(self.inbox):
+                    with consume_inputs(self.root, self.inbox):
                         self.fail("准备后被换成软链的路径不能领取")
                 self.assertEqual(self.directory_entries(outside), before)
 
     def test_consume_inputs_refuses_path_outside_the_project_inbox(self):
         self.inbox.mkdir(parents=True)
-        misplaced = self.project / "other-inbox" / self.session
-        misplaced.mkdir(parents=True)
-        (misplaced / "1.md").write_text("别处的文件", encoding="utf-8")
-        before = self.files()
-        with self.assertRaisesRegex(goal_common.GoalError, "项目 inbox 路径不符合约定"):
-            with consume_inputs(misplaced):
-                self.fail("不在约定位置的目录不能领取")
-        self.assertEqual(self.files(), before)
+        for misplaced, message in (
+                (self.project / "other-inbox" / self.session, "项目 inbox 路径不符合约定"),
+                (self.project / "other" / "xy-goal-inbox" / self.session, "项目目录必须是"),
+                (self.root / "xy-goal-inbox" / self.session, "项目目录必须是"),
+                (self.root.parent / "outside" / "xy-goal-inbox" / self.session, "项目目录必须是")):
+            with self.subTest(misplaced=misplaced.relative_to(self.root.parent)):
+                misplaced.mkdir(parents=True)
+                (misplaced / "1.md").write_text("别处的文件", encoding="utf-8")
+                before = self.directory_entries(self.root.parent)
+                with self.assertRaisesRegex(goal_common.GoalError, message):
+                    with consume_inputs(self.root, misplaced):
+                        self.fail("不在约定位置的目录不能领取")
+                self.assertEqual(self.directory_entries(self.root.parent), before)
 
     def test_open_creates_directory_and_outputs_exact_timer_prompt(self):
         output = self.succeeds("open", "release", "交付新版本")

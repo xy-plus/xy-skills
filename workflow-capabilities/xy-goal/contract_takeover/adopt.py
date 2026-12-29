@@ -62,5 +62,5 @@ def take_over_contract(root, path, contract, session_id, claude_pid):
     changes = {path / "quotes" / f"{number}.md": text for number, text in quotes.items()}
     changes[path / "goal.md"] = encode_fields(contract.metadata)
     changes[path / "links.md"] = encode_links(contract.links, contract.dismissed)
-    with consume_inputs(inbox):
+    with consume_inputs(root, inbox):
         write_files(changes, [])
