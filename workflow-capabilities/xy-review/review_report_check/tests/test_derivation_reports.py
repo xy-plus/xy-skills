@@ -21,21 +21,28 @@ def repeated_need_report(decision="合并", merged_text="写成一条规则。")
         {"block": "规则 A", "need": REPORT_NEED},
         {"block": "规则 B", "need": REPORT_NEED},
     ]
-    report["mapping"]["merges"] = [{
+    merge = {
         "need": REPORT_NEED,
         "blocks": ["规则 A", "规则 B"],
         "decision": decision,
-        "merged_text": merged_text,
         "reason": "合成一条规则。" if decision == "合并" else "两块承担不同职责。",
-    }]
+    }
+    if merged_text is not None:
+        merge["merged_text"] = merged_text
+    report["mapping"]["merges"] = [merge]
     return report
 
 
-class DerivationReportTest(unittest.TestCase):
+class CheckReportTestCase(unittest.TestCase):
     setUp = support.CheckTest.setUp
     run_main = support.CheckTest.run_main
     run_report = support.CheckTest.run_report
     assert_rejected = support.CheckTest.assert_rejected
+    create_formal_round3 = support.CheckTest.create_formal_round3
+    create_complete_formal_group = support.CheckTest.create_complete_formal_group
+
+
+class DerivationReportTest(CheckReportTestCase):
 
     def test_main_mapping_accepts_items_linked_to_round_derivation(self):
         report = main_report()
@@ -54,20 +61,12 @@ class DerivationReportTest(unittest.TestCase):
         self.assert_rejected("review-main.json", report, "mapping.items", "derivation-main.json")
 
     def test_main_mapping_requires_one_exact_merge_for_each_repeated_need(self):
-        report = main_report()
-        report["mapping"]["items"] = [
-            {"block": "规则 A", "need": REPORT_NEED},
-            {"block": "规则 B", "need": REPORT_NEED},
-        ]
+        report = repeated_need_report()
+        report["mapping"]["merges"] = []
         self.assert_rejected("review-main.json", report, "mapping.merges")
 
-        report["mapping"]["merges"] = [{
-            "need": REPORT_NEED,
-            "blocks": ["规则 A", "另一块"],
-            "decision": "不合",
-            "merged_text": "写成一条按职责区分的规则。",
-            "reason": "两块承担不同职责。",
-        }]
+        report = repeated_need_report()
+        report["mapping"]["merges"][0]["blocks"] = ["规则 A", "另一块"]
         self.assert_rejected("review-main.json", report, "mapping.merges", "items")
 
         report["mapping"]["merges"][0]["blocks"] = ["规则 A", "规则 B"]
@@ -75,18 +74,10 @@ class DerivationReportTest(unittest.TestCase):
         self.assert_rejected("review-main.json", report, "mapping.merges", "恰有一条")
 
     def test_main_mapping_rejects_a_repeated_block_even_when_merge_matches(self):
-        report = main_report(verdict="不通过")
-        report["mapping"]["items"] = [
-            {"block": "规则 A", "need": REPORT_NEED},
-            {"block": "规则 A", "need": REPORT_NEED},
-        ]
-        report["mapping"]["merges"] = [{
-            "need": REPORT_NEED,
-            "blocks": ["规则 A", "规则 A"],
-            "decision": "合并",
-            "merged_text": "写成一条规则。",
-            "reason": "合成一条规则。",
-        }]
+        report = repeated_need_report()
+        report["verdict"] = "不通过"
+        report["mapping"]["items"][1]["block"] = "规则 A"
+        report["mapping"]["merges"][0]["blocks"] = ["规则 A", "规则 A"]
 
         self.assert_rejected("review-main.json", report, "mapping.items", "重复")
 

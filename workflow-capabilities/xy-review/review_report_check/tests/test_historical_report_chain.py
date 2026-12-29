@@ -1,22 +1,14 @@
 import json
 from pathlib import Path
-import unittest
 
 import test_check as support
+from test_derivation_reports import CheckReportTestCase, repeated_need_report
 
 
 def legacy_main_report(verdict="通过"):
-    report = support.main_report(verdict=verdict)
-    report["mapping"]["items"] = [
-        {"block": "规则 A", "need": "报告必须能核对用户要求"},
-        {"block": "规则 B", "need": "报告必须能核对用户要求"},
-    ]
-    report["mapping"]["merges"] = [{
-        "need": "报告必须能核对用户要求",
-        "blocks": ["规则 A", "规则 B"],
-        "decision": "不合",
-        "reason": "两块分别承担不同职责。",
-    }]
+    report = repeated_need_report(decision="不合", merged_text=None)
+    report["mapping"]["merges"][0]["reason"] = "两块分别承担不同职责。"
+    report["verdict"] = verdict
     if verdict == "不通过":
         report["hard_to_misuse"] = support.section([{
             "problem": "历史报告记录的缺陷。",
@@ -26,12 +18,7 @@ def legacy_main_report(verdict="通过"):
     return report
 
 
-class HistoricalReportChainTest(unittest.TestCase):
-    setUp = support.CheckTest.setUp
-    run_main = support.CheckTest.run_main
-    run_report = support.CheckTest.run_report
-    create_formal_round3 = support.CheckTest.create_formal_round3
-    create_complete_formal_group = support.CheckTest.create_complete_formal_group
+class HistoricalReportChainTest(CheckReportTestCase):
 
     def test_opening_a_group_uses_legacy_history_without_revalidating_reports_or_derivations(self):
         self.create_complete_formal_group(failed=True, group="group1")

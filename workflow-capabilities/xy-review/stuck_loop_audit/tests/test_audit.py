@@ -12,8 +12,9 @@ from audit import main
 
 
 def write_file(directory, name, content):
-    os.makedirs(directory, exist_ok=True)
-    with open(os.path.join(directory, name), "w", encoding="utf-8") as stream:
+    path = os.path.join(directory, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as stream:
         stream.write(content)
 
 
@@ -26,23 +27,18 @@ class AuditTest(unittest.TestCase):
 
     def test_informal_loop_uses_maximum_round_number(self):
         with tempfile.TemporaryDirectory() as root:
-            first_loop = os.path.join(root, "impl")
-            write_file(first_loop, "report-round1.md", "")
-            write_file(first_loop, "report-round3.md", "")
-
-            second_loop = os.path.join(root, "followup-keep-list", "impl")
-            write_file(second_loop, "report-round7.md", "")
-
-            short_loop = os.path.join(root, "short-loop")
-            write_file(short_loop, "report-round2.md", "")
-
-            completed_loop = os.path.join(root, "completed-loop")
-            write_file(completed_loop, "report-round4.md", "")
-            write_file(completed_loop, "diagnosis.json", '{"diagnosis":"已复核","actions":["重想"]}')
-
-            invalid_loop = os.path.join(root, "invalid-diagnosis")
-            write_file(invalid_loop, "report-round3.md", "")
-            write_file(invalid_loop, "diagnosis.json", '{"diagnosis":"已复核","actions":["无效动作"]}')
+            files = {
+                "impl/report-round1.md": "",
+                "impl/report-round3.md": "",
+                "followup-keep-list/impl/report-round7.md": "",
+                "short-loop/report-round2.md": "",
+                "completed-loop/report-round4.md": "",
+                "completed-loop/diagnosis.json": '{"diagnosis":"已复核","actions":["重想"]}',
+                "invalid-diagnosis/report-round3.md": "",
+                "invalid-diagnosis/diagnosis.json": '{"diagnosis":"已复核","actions":["无效动作"]}',
+            }
+            for path, content in files.items():
+                write_file(root, path, content)
 
             code, problems = self.run_audit(root)
 
