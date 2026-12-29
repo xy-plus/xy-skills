@@ -479,3 +479,146 @@ class CaptureQuotesTests(GoalTestSupport):
         inbox.mkdir(parents=True)
         (inbox / "bad.md").write_text("坏文件名")
         self.rejects("open", "release", "交付新版本", message=str(inbox / "bad.md"))
+
+    def contract_waiting_for_user(self):
+        contract = self.open_goal("release")
+        states = ("等用户：请确认交付日期", "等用户：请在方案中选一项")
+        for number, state in enumerate(states, start=1):
+            self.quote(contract, number, f"需要用户决定的要求 {number}")
+            self.add_task(number)
+            self.succeeds("update", f"T{number}", "--state", state)
+        return contract, states
+
+    def prompt(self, text):
+        return self.run_goal(
+            "hook-prompt", session=None, pid=None,
+            stdin=json.dumps({"session_id": self.session, "prompt": text}, ensure_ascii=False),
+        )
+
+    def test_idle_exact_timer_is_blocked_without_recording_or_changing_links(self):
+        contract, states = self.contract_waiting_for_user()
+        before = self.files()
+
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        payload = json.loads(output)
+        self.assertEqual(code, 0)
+        self.assertEqual(errors, "")
+        self.assertEqual(output, json.dumps(payload, ensure_ascii=False) + "\n")
+        self.assertEqual(set(payload), {"decision", "reason", "hookSpecificOutput"})
+        self.assertEqual(payload["decision"], "block")
+        reason = payload["reason"]
+        self.assertIn("只剩等用户", reason)
+        self.assertIn("跳过", reason)
+        self.assertIn("没有叫起模型", reason)
+        self.assertIn("回话后", reason)
+        for number, state in enumerate(states, start=1):
+            self.assertIn(f"T{number}", reason)
+            self.assertIn(state, reason)
+        self.assertEqual(payload["hookSpecificOutput"], {
+            "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True,
+        })
+        self.assertEqual(self.files(), before, "被拦下的提示不能新增原话或改 links.md")
+
+    def test_idle_timer_is_recorded_when_an_open_task_is_in_progress(self):
+        contract, _ = self.contract_waiting_for_user()
+        self.succeeds("update", "T2", "--state", "在办")
+
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual((contract / "quotes" / "3.md").read_text(), timer_prompt(contract))
+        self.assertIn("3 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+
+    def test_idle_timer_is_recorded_while_an_original_quote_is_pending(self):
+        contract, _ = self.contract_waiting_for_user()
+        self.quote(contract, 3, "这条用户原话尚未处理")
+
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual((contract / "quotes" / "3.md").read_text(), "这条用户原话尚未处理")
+        self.assertEqual((contract / "quotes" / "4.md").read_text(), timer_prompt(contract))
+        self.assertIn("4 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+
+    def test_idle_timer_merges_inbox_before_deciding_to_record_it(self):
+        contract, _ = self.contract_waiting_for_user()
+        self.inbox.mkdir(parents=True)
+        (self.inbox / "1.md").write_text("用户新发来的要求")
+
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertFalse(self.inbox.exists())
+        self.assertEqual((contract / "quotes" / "3.md").read_text(), "用户新发来的要求")
+        self.assertEqual((contract / "quotes" / "4.md").read_text(), timer_prompt(contract))
+        self.assertIn("4 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+
+    def test_idle_timer_is_recorded_when_there_are_no_open_tasks(self):
+        contract = self.open_goal("release")
+
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual((contract / "quotes" / "1.md").read_text(), timer_prompt(contract))
+        self.assertEqual((contract / "links.md").read_text(),
+                         "1 不必跟进 自动：本契约定时提示\n")
+
+    def test_idle_timer_on_corrupt_contract_is_kept_by_existing_hook_path(self):
+        contract, _ = self.contract_waiting_for_user()
+        (contract / "links.md").write_text("坏映射\n")
+
+        result = self.prompt(timer_prompt(contract))
+
+        context = self.assert_hook_error(
+            result, "hook-prompt", message="关系格式错误：坏映射",
+            record=f"这次输入已记为原话 3（{contract / 'quotes' / '3.md'}）。",
+        )
+        self.assertNotIn("\"decision\": \"block\"", result[1])
+        self.assertIn("坏映射", context)
+        self.assertEqual((contract / "quotes" / "3.md").read_text(), timer_prompt(contract))
+
+    def test_idle_user_messages_and_background_notifications_are_not_blocked(self):
+        contract, _ = self.contract_waiting_for_user()
+        timer = timer_prompt(contract)
+        notification = (
+            "<task-notification><task-id>job-1</task-id><status>done</status>"
+            "<summary>后台任务完成</summary></task-notification>"
+        )
+
+        for number, text in enumerate((timer + "\n", "前" + timer, notification), start=3):
+            with self.subTest(text=text):
+                code, output, errors = self.prompt(text)
+                self.assertEqual((code, output, errors), (0, "", ""))
+                self.assertEqual((contract / "quotes" / f"{number}.md").read_text(), text)
+        self.assertIn("5 不必跟进 自动：完整后台任务通知", (contract / "links.md").read_text())
+
+    def test_idle_timer_is_recorded_after_a_waiting_task_returns_to_work(self):
+        contract, _ = self.contract_waiting_for_user()
+        code, output, errors = self.prompt(timer_prompt(contract))
+        self.assertEqual(code, 0)
+        self.assertEqual(errors, "")
+        self.assertEqual(json.loads(output)["decision"], "block")
+        self.assertFalse((contract / "quotes" / "3.md").exists())
+
+        self.succeeds("update", "T1", "--state", "在办")
+        code, output, errors = self.prompt(timer_prompt(contract))
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual((contract / "quotes" / "3.md").read_text(), timer_prompt(contract))
+        self.assertIn("3 不必跟进 自动：本契约定时提示", (contract / "links.md").read_text())
+
+    def test_hook_answer_is_not_blocked_during_idle_wait(self):
+        contract, _ = self.contract_waiting_for_user()
+        payload = {"session_id": self.session, "tool_name": "AskUserQuestion",
+                   "tool_input": {"question": "继续吗？"}, "tool_response": "继续"}
+
+        code, output, errors = self.run_goal(
+            "hook-answer", session=None, pid=None,
+            stdin=json.dumps(payload, ensure_ascii=False),
+        )
+
+        self.assertEqual((code, output, errors), (0, "", ""))
+        self.assertEqual(json.loads((contract / "quotes" / "3.md").read_text()), {
+            "tool_input": payload["tool_input"], "tool_response": payload["tool_response"],
+        })

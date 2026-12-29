@@ -182,6 +182,27 @@ def execute_contract_command(options, *, path, goal_content, session_id):
     return 0
 
 
+def idle_timer_reason(root, session_id, text):
+    found = find_contract(root, session_id)
+    if found is None:
+        return None
+    path, goal_content = found
+    if text != timer_prompt(path):
+        return None
+    try:
+        require_project_directory(root, path.parents[1])
+        contract = merge_inbox(Contract(path, goal_content), session_id)
+    except (GoalError, OSError):
+        return None
+    if not contract.tasks or contract.pending():
+        return None
+    if any(not values["state"].startswith("等用户：")
+           for values in contract.tasks.values()):
+        return None
+    statuses = "、".join(
+        f"{task}「{values['state']}」" for task, values in contract.tasks.items())
+    return f"只剩等用户的事，这次自查跳过、没有叫起模型；待办状态：{statuses}；你回话后自查自动恢复。"
+
 
 def main(arguments, *, session_id, now):
     """根目录与进程号都从命令参数取；会话和时钟显式传入。"""
@@ -205,12 +226,25 @@ def main(arguments, *, session_id, now):
         with root_lock(root):
             root = root.resolve()
             if incoming is not None:
+                if options.command == "hook-prompt":
+                    reason = idle_timer_reason(root, incoming[0], incoming[1])
+                    if reason is not None:
+                        print(json.dumps({
+                            "decision": "block",
+                            "reason": reason,
+                            "hookSpecificOutput": {
+                                "hookEventName": "UserPromptSubmit",
+                                "suppressOriginalPrompt": True,
+                            },
+                        }, ensure_ascii=False))
+                        return 0
                 record_hook(root, *incoming)
                 return 0
             return execute(options, root=root, session_id=session_id, claude_pid=claude_pid, now=now)
     except Exception as error:
         # Claude Code 只把退出 0 的 hook 输出（additionalContext）交给 agent：退出 1 时
-        # stderr 进不了 agent 上下文，UserPromptSubmit 退出 2 还会拦下用户消息（见 README）。
+        # stderr 进不了 agent 上下文；UserPromptSubmit 退出 2 会拦提示并丢弃输入。
+        # 空等定时提示用退出 0 的 JSON 决定拦截（见 README）。
         # 所以运行期 hook 失败输出 JSON、退出 0，不写 stderr；参数语法错误由标准 argparse 退出 2。
         command = options.command if options is not None else None
         if command in HOOK_COMMANDS:
