@@ -19,6 +19,7 @@ from goal_common import (
     require_project_directory,
     require_project_name,
     require_text,
+    timer_prompt,
     write_files,
 )
 
@@ -60,7 +61,10 @@ def hook_input(command):
     return session_id, text, payload.get("transcript_path")
 
 def record_hook(root, session_id, text, transcript_path):
+    """逐字记下输入；开放事项全在等用户时的定时提示不记，返回给用户看的拦截说明。"""
     found = find_contract(root, session_id)
+    if found is not None and (reason := idle_timer_reason(root, session_id, text, *found)) is not None:
+        return reason
     if found is None:
         path, contract, directory, number = inbox_record_target(root, session_id, transcript_path)
     else:
@@ -70,6 +74,23 @@ def record_hook(root, session_id, text, transcript_path):
     if path is not None:
         classify_recorded_quote(path, contract, validation_error,
                                 WrittenQuote(number, quote, text))
+    return None
+
+
+def idle_timer_reason(root, session_id, text, path, goal_content):
+    """开放事项全在等用户时，不为定时提示叫起模型：返回给用户看的说明；该照旧记录时返回 None。"""
+    if text != timer_prompt(path):
+        return None
+    try:
+        require_project_directory(root, path.parents[1])
+        contract = merge_inbox(Contract(path, goal_content), session_id)
+    except (GoalError, OSError):
+        return None  # 契约有问题时照旧走下面的记录，由它报错
+    states = {task: values["state"] for task, values in contract.tasks.items()}
+    if not states or contract.pending() or any(not state.startswith("等用户：") for state in states.values()):
+        return None
+    waiting = "、".join(f"{task} {state}" for task, state in states.items())
+    return f"只剩等用户的事，这次自查跳过，没有叫起模型。{waiting}。回话后自动恢复。"
 
 
 def inbox_record_target(root, session_id, transcript_path):

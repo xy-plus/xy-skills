@@ -182,24 +182,6 @@ def execute_contract_command(options, *, path, goal_content, session_id):
     return 0
 
 
-def idle_timer_reason(root, session_id, text):
-    """开放事项全在等用户时，不为定时提示叫起模型：返回给用户看的说明；其余情况返回 None，照旧记录。"""
-    found = find_contract(root, session_id)
-    if found is None or text != timer_prompt(found[0]):
-        return None
-    path, goal_content = found
-    try:
-        require_project_directory(root, path.parents[1])
-        contract = merge_inbox(Contract(path, goal_content), session_id)
-    except (GoalError, OSError):
-        return None  # 契约有问题时由 record_hook 记录并报错
-    states = {task: values["state"] for task, values in contract.tasks.items()}
-    if not states or contract.pending() or any(not state.startswith("等用户：") for state in states.values()):
-        return None
-    waiting = "、".join(f"{task} {state}" for task, state in states.items())
-    return f"只剩等用户的事，这次自查跳过，没有叫起模型。{waiting}。回话后自动恢复。"
-
-
 def main(arguments, *, session_id, now):
     """根目录与进程号都从命令参数取；会话和时钟显式传入。"""
     options = None
@@ -222,19 +204,10 @@ def main(arguments, *, session_id, now):
         with root_lock(root):
             root = root.resolve()
             if incoming is not None:
-                if options.command == "hook-prompt":
-                    reason = idle_timer_reason(root, incoming[0], incoming[1])
-                    if reason is not None:
-                        print(json.dumps({
-                            "decision": "block",
-                            "reason": reason,
-                            "hookSpecificOutput": {
-                                "hookEventName": "UserPromptSubmit",
-                                "suppressOriginalPrompt": True,
-                            },
-                        }, ensure_ascii=False))
-                        return 0
-                record_hook(root, *incoming)
+                idle_reason = record_hook(root, *incoming)
+                if idle_reason is not None:
+                    print(json.dumps({"decision": "block", "reason": idle_reason, "hookSpecificOutput": {
+                        "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}, ensure_ascii=False))
                 return 0
             return execute(options, root=root, session_id=session_id, claude_pid=claude_pid, now=now)
     except Exception as error:
