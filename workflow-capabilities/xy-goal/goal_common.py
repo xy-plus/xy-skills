@@ -411,6 +411,8 @@ def consume_inputs(inbox):
         yield
         return
     # 准备时核过的路径可能已被换成软链，顺着它会移走并删掉外部文件；移走前再核一次。
+    if inbox.parent.name != "xy-goal-inbox":
+        raise GoalError(f"项目 inbox 路径不符合约定：{inbox}")
     if inbox_directory(inbox.parents[2], inbox.parents[1], inbox.name, create=False) is None:
         raise GoalError(f"项目 inbox 不存在：{inbox}")
     destination = Path(tempfile.mkdtemp(dir=inbox.parent, prefix=".goal-inputs-"))

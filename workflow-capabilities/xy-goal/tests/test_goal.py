@@ -111,6 +111,17 @@ class GoalTests(GoalTestSupport):
                         self.fail("准备后被换成软链的路径不能领取")
                 self.assertEqual(self.directory_entries(outside), before)
 
+    def test_consume_inputs_refuses_path_outside_the_project_inbox(self):
+        self.inbox.mkdir(parents=True)
+        misplaced = self.project / "other-inbox" / self.session
+        misplaced.mkdir(parents=True)
+        (misplaced / "1.md").write_text("别处的文件", encoding="utf-8")
+        before = self.files()
+        with self.assertRaisesRegex(goal_common.GoalError, "项目 inbox 路径不符合约定"):
+            with consume_inputs(misplaced):
+                self.fail("不在约定位置的目录不能领取")
+        self.assertEqual(self.files(), before)
+
     def test_open_creates_directory_and_outputs_exact_timer_prompt(self):
         output = self.succeeds("open", "release", "交付新版本")
         contract = self.project / "20261024-093000-release" / "xy-goal"
