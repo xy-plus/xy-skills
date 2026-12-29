@@ -1,7 +1,6 @@
-"""claude rm 先让守护进程停会话，再删登记。会话退出会杀掉工具命令的整棵子孙进程树。
-双重 fork 后确认收养者不在会话链中（init 可以），才运行 claude rm；结果经管道返回。
-读到管道末尾说明孙进程已结束。
-删成功时本会话连同本脚本先被停掉，不会有输出。脚本还能输出，就是没删成（或已删但会话还没停）。
+"""claude rm 先让守护进程停会话，再删登记；会话退出会杀掉工具命令的子孙进程。
+双重 fork 后等孙进程被收养，只有收养者不在会话链里（init 可以）才运行 claude rm；结果经管道返回，读到管道末尾说明孙进程已结束。
+删成功时本会话连同本脚本先被停掉，不会有输出；脚本还能输出，表示没删成，或已删但会话还没停。
 """
 
 import json
@@ -22,7 +21,7 @@ def ancestor_process_ids():
     return ancestor_ids
 
 
-def identify_session():
+def identify_session(ancestor_ids):
     agent_result = subprocess.run(
         ["claude", "agents", "--json"],
         capture_output=True,
@@ -33,7 +32,7 @@ def identify_session():
     matching_rows = [
         row for row in agent_rows
         if row.get("kind") == "background"
-        and row.get("pid") in ancestor_process_ids()
+        and row.get("pid") in ancestor_ids
     ]
     if len(matching_rows) != 1:
         raise ValueError(f"匹配到 {len(matching_rows)} 个本会话")
@@ -52,24 +51,20 @@ def run_removal_grandchild(write_end, session_id, session_process_ids):
     while os.getppid() == intermediate_pid:
         time.sleep(0.01)
     if os.getppid() in session_process_ids:
-        try:
-            reason = "删除进程被本会话里的进程收养，没能脱离进程树\n".encode()
-            os.write(write_end, reason)
-        except OSError:
-            pass
-        os._exit(0)
-    null_descriptor = os.open(os.devnull, os.O_RDWR)
-    for descriptor in (0, 1, 2):
-        os.dup2(null_descriptor, descriptor)
-    signal.signal(signal.SIGPIPE, signal.SIG_IGN)
-    removal = subprocess.run(
-        ["claude", "rm", session_id],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-    )
-    try:
+        result = "删除进程被本会话里的进程收养，没能脱离进程树\n".encode()
+    else:
+        null_descriptor = os.open(os.devnull, os.O_RDWR)
+        for descriptor in (0, 1, 2):
+            os.dup2(null_descriptor, descriptor)
+        signal.signal(signal.SIGPIPE, signal.SIG_IGN)
+        removal = subprocess.run(
+            ["claude", "rm", session_id],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
         result = f"{removal.returncode}\n".encode() + removal.stdout
+    try:
         os.write(write_end, result)
     except OSError:
         pass
@@ -78,13 +73,8 @@ def run_removal_grandchild(write_end, session_id, session_process_ids):
 
 def read_and_report(read_end, child_pid, session_id):
     os.waitpid(child_pid, 0)
-    chunks = []
-    while True:
-        chunk = os.read(read_end, 65536)
-        if not chunk:
-            break
-        chunks.append(chunk)
-    data = b"".join(chunks)
+    with os.fdopen(read_end, "rb") as result_pipe:
+        data = result_pipe.read()
     if not data:
         print(f"claude rm {session_id} 没送回结果，不知道删没删成", file=sys.stderr)
         return 1
@@ -106,8 +96,7 @@ def read_and_report(read_end, child_pid, session_id):
     return 1
 
 
-def delete_session(session_id):
-    session_process_ids = ancestor_process_ids()
+def delete_session(session_id, session_process_ids):
     session_process_ids.discard(1)
     read_end, write_end = os.pipe()
     try:
@@ -130,11 +119,12 @@ def main():
         print("delete_self.py 不接受参数", file=sys.stderr)
         return 2
     try:
-        session_id = identify_session()
+        session_process_ids = ancestor_process_ids()
+        session_id = identify_session(session_process_ids)
     except Exception as error:
         print(f"无法确认本会话，未运行 claude rm：{error}", file=sys.stderr)
         return 2
-    return delete_session(session_id)
+    return delete_session(session_id, session_process_ids)
 
 
 if __name__ == "__main__":
