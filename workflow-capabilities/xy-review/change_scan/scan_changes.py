@@ -533,7 +533,10 @@ def _scan_version(repository, regular_files, skip_paths, changed):
     for path in regular_files:
         category = file_category_with_skip(repository, path, skip_paths)
         if category in SCANNED_CATEGORIES:
-            files[path] = category, (repository / path).read_bytes()
+            try:
+                files[path] = category, (repository / path).read_bytes()
+            except OSError as error:
+                raise ScanError(f"无法读取改动文件 {path}：{error}") from error
     return ScanVersion(repository, files, [
         *_duplicate_block_hits(files, changed),
         *_line_count_hits(files, changed),
