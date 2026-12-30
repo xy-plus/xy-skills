@@ -1,7 +1,9 @@
 {
   "capture-quotes": "d6dffe47232e8d48213061cabf747685386a51d5",
+  "change-scan": "2d8492733d27de53ee5998af2c6883d5bf7ca53b",
   "contract-takeover": "d6dffe47232e8d48213061cabf747685386a51d5",
   "decision-page": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
+  "find-dependencies": "2d8492733d27de53ee5998af2c6883d5bf7ca53b",
   "repository-care": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
   "review-report-check": "d6dffe47232e8d48213061cabf747685386a51d5",
   "rule-quote-check": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
@@ -12,6 +14,7 @@
   "track-and-verify": "d6dffe47232e8d48213061cabf747685386a51d5",
   "workflow-capabilities": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
   "xy-goal": "d6dffe47232e8d48213061cabf747685386a51d5",
+  "xy-handoff": "2d8492733d27de53ee5998af2c6883d5bf7ca53b",
   "xy-iron-law": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
   "xy-repo-map": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
   "xy-review": "58c03fe68c1155f771f16f1caf95c41c81a1ec94",
