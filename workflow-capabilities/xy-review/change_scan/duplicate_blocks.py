@@ -1,17 +1,12 @@
 """Find repeated six-line windows in tracked source, test, and documentation files."""
 from collections import defaultdict
-from pathlib import Path
 import re
-
-from repo_map_lib.map_data import file_category_with_skip
-from repo_map_lib.skip_paths.skip_paths import is_skipped_path
 
 
 # Six lines avoid common short idioms; forty alphanumerics filter low-information runs.
 # Import-only lines are skipped separately before either window threshold is applied.
 WINDOW_LINES = 6
 MIN_ALPHANUMERIC_CHARACTERS = 40
-SCANNED_CATEGORIES = {"code", "tests", "docs"}
 PYTHON_IMPORT_LINE = re.compile(
     r"(?:import\s+[^#;]+|from\s+[^#;]+\s+import\s+[^#;]+)(?:\s+#.*)?"
 )
@@ -22,19 +17,11 @@ def _is_import_line(line):
     return bool(PYTHON_IMPORT_LINE.fullmatch(line) or RUST_USE_LINE.fullmatch(line))
 
 
-def find_duplicate_windows(repository, tracked_files, skip_paths):
+def find_duplicate_windows(files):
     occurrences = defaultdict(list)
-    for path in sorted(tracked_files):
-        if is_skipped_path(path, skip_paths):
-            continue
-        if file_category_with_skip(repository, path, skip_paths) not in SCANNED_CATEGORIES:
-            continue
-        try:
-            physical_lines = (Path(repository) / path).read_bytes().splitlines()
-        except OSError:
-            continue
+    for path, content in sorted(files.items()):
         meaningful_lines = []
-        for line_number, raw_line in enumerate(physical_lines, start=1):
+        for line_number, raw_line in enumerate(content.splitlines(), start=1):
             line = " ".join(raw_line.decode("utf-8", errors="replace").split())
             if line and not _is_import_line(line) and any(
                 character.isalnum() for character in line
