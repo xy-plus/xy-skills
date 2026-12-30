@@ -536,7 +536,7 @@ def _scan_version(repository, regular_files, skip_paths, changed):
             try:
                 files[path] = category, (repository / path).read_bytes()
             except OSError as error:
-                raise ScanError(f"无法读取改动文件 {path}：{error}") from error
+                raise ScanError(f"无法读取 Git 跟踪文件 {path}：{error}") from error
     return ScanVersion(repository, files, [
         *_duplicate_block_hits(files, changed),
         *_line_count_hits(files, changed),
