@@ -38,9 +38,9 @@ python3 <本 skill 目录>/goal.py --root "$RUNS_ROOT" check
 
 未开契约时，hook 将消息原文暂存于 `$RUNS_ROOT/<项目目录名>/xy-goal-inbox/<会话 id>/`，不存分类副本；`open`、新会话 `adopt` 领取全部原话，按原序续编并统一计算自动分类，触发 `open` 的消息也在其中。两个 hook 跳过带 `agent_id` 的子代理输入；主代理每条都记，同一 `prompt_id` 不去重（中途插话可能共用 id）。
 
-与本契约定时提示逐字一致的输入，以及首尾为 `<task-notification>`、`</task-notification>` 且带齐 `<task-id>`、`<status>`、`<summary>` 成对子标签的完整后台通知，原文保留并自动标为不必跟进（只剩等用户时定时提示直接拦下、不记，见「定时自查」）。不能只凭「本次契约」或一个标签排除要求；来源字段不足以辨认机器输入，用户完整粘贴也会命中，所以关闭前复核自动标记。除此以外的会话消息照记，由 agent 处理。
+与本契约定时提示逐字一致的输入，以及首尾为 `<task-notification>`、`</task-notification>` 且带齐 `<task-id>`、`<status>`、`<summary>` 成对子标签的完整后台通知，原文保留并自动标为不必跟进。不能只凭「本次契约」或一个标签排除要求；来源字段不足以辨认机器输入，用户完整粘贴也会命中，所以关闭前复核自动标记。除此以外的会话消息照记，由 agent 处理。
 
-hook 成功时 stdout、stderr 均为空，拦下定时提示时 stdout 是一行 `decision` 为 `block` 的 JSON；运行后失败输出一行 JSON、退出 0，经 `hookSpecificOutput.additionalContext` 将完整错误送入模型，stderr 仍为空。`hook-prompt` 事件名为 `UserPromptSubmit`，`hook-answer` 为 `PostToolUse`。提示以「请优先修复本会话契约或 hook 问题，再做别的。」开头，按最终文件状态说明记录结果，末尾附原始错误：
+hook 成功时 stdout、stderr 均为空；运行后失败输出一行 JSON、退出 0，经 `hookSpecificOutput.additionalContext` 将完整错误送入模型，stderr 仍为空。`hook-prompt` 事件名为 `UserPromptSubmit`，`hook-answer` 为 `PostToolUse`。提示以「请优先修复本会话契约或 hook 问题，再做别的。」开头，按最终文件状态说明记录结果，末尾附原始错误：
 
 - 「这次输入没有记入契约。」：没有完整原话，也没有残缺文件。
 - 「这次输入已记为原话 N（<路径>）。」：原话已完整写入，但后续校验或分类失败；按编号处理待办原话。
@@ -78,7 +78,12 @@ python3 <本 skill 目录>/goal.py --root "$RUNS_ROOT" reopen <T> --state '<状�
 
 ## 定时自查
 
-`open`、`adopt` 均输出下面的定时提示；原样复制到 `CronCreate(cron="*/30 * * * *", recurring=true, prompt=<输出原文>)`，不加换行或改字。`CronList` 按契约绝对路径确认仅有一个定时器，编号不存入契约：
+定时器只为 `在办` 事项开。每轮结束时（不只是自查那轮）：
+
+- 还有 `在办` 事项：没有定时器才建，已有就不动。建时把 `open`、`adopt` 输出的定时提示原样复制到 `CronCreate(cron="*/30 * * * *", recurring=true, prompt=<输出原文>)`，不加换行或改字。拿不准有没有，就用 `CronList` 按契约绝对路径查，只留一个；编号不存入契约。
+- 开放事项全是 `等用户`：刚变成这样时汇报一次剩余事项及各自等待内容，并用 `CronDelete` 删掉定时器，之后不会再被叫起。契约和事项原样保留，不关闭、不做整体完成复核。用户回话后能继续做的事项改回 `在办`。
+
+定时提示：
 
 ```text
 本次契约：<契约目录绝对路径>。按 xy-goal 的「定时自查」一节做
@@ -92,7 +97,7 @@ python3 <本 skill 目录>/goal.py --root "$RUNS_ROOT" reopen <T> --state '<状�
 
 阻塞时写入判据或指针；定时自查核实真实状态。
 
-开放事项全是 `等用户`、又没有未处理原话时，hook 会拦下与定时提示逐字相同的输入：不叫起模型、不花 token，界面只显示各事项在等什么。进入这种状态时先汇报一次剩余事项及各自等待内容；定时器留着，不删不重建，契约和事项原样保留，不关闭、不做整体完成复核。用户回话或事项改回 `在办` 后，自查自动恢复。定时器 30 天过期（Claude Code v2.1.330 以前建的 7 天），过期后重建并用 `CronList` 核对。
+定时器 30 天过期（Claude Code v2.1.330 以前建的 7 天），过期后重建并用 `CronList` 核对。
 
 ## 换会话接管
 
@@ -100,9 +105,9 @@ python3 <本 skill 目录>/goal.py --root "$RUNS_ROOT" reopen <T> --state '<状�
 python3 <本 skill 目录>/goal.py --root "$RUNS_ROOT" adopt <契约目录绝对路径> --claude-pid "$PPID"
 ```
 
-`adopt` 只接受 `$RUNS_ROOT/<以 - 开头的项目目录>/<一件事>/xy-goal` 这一层的契约路径。新会话须无契约，原会话 claude 进程须已退出；若仍在，先在原会话用 `CronDelete` 并结束它，不能抢接。脚本更新会话 id 和进程号、领取新会话 inbox 并输出定时提示；照抄重建，再用 `CronList` 确认只有一个。
+`adopt` 只接受 `$RUNS_ROOT/<以 - 开头的项目目录>/<一件事>/xy-goal` 这一层的契约路径。新会话须无契约，原会话 claude 进程须已退出；若仍在，先在原会话用 `CronDelete` 并结束它，不能抢接。脚本更新会话 id 和进程号、领取新会话 inbox 并输出定时提示；定时器按「定时自查」处理。
 
-同一会话恢复（`--resume` 沿用 session id、PID 变化）也先对自己的契约运行上述 `adopt`。这时只刷新 PID，不要求原 PID 退出，不改原话、事项或映射，避免把恢复的活会话当作无主接管；再按输出核对或重建定时器。
+同一会话恢复（`--resume` 沿用 session id、PID 变化）也先对自己的契约运行上述 `adopt`。这时只刷新 PID，不要求原 PID 退出，不改原话、事项或映射，避免把恢复的活会话当作无主接管；定时器同样按「定时自查」处理。
 
 ## 验收与关闭
 

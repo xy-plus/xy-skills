@@ -186,10 +186,7 @@ def main(arguments, *, session_id, now):
         with root_lock(root):
             root = root.resolve()
             if incoming is not None:
-                idle_reason = record_hook(root, *incoming)
-                if idle_reason is not None:
-                    print(json.dumps({"decision": "block", "reason": idle_reason, "hookSpecificOutput": {
-                        "hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}}, ensure_ascii=False))
+                record_hook(root, *incoming)
                 return 0
             return execute(options, root, session_id, now)
     except Exception as error:
