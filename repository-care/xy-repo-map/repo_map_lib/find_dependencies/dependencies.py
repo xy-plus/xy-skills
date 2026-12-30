@@ -1,87 +1,36 @@
 import ast
-from collections import Counter
+from collections import Counter, defaultdict
 import re
 
 
-def _match_module(name, python_paths):
-    if not name:
-        return None
-    suffix = name.replace(".", "/")
-    matches = []
-    for path in python_paths:
-        module = path[:-3]
-        if module.endswith("/__init__"):
-            module = module[:-9]
-        if module == suffix or module.endswith("/" + suffix):
-            matches.append(path)
-    return matches[0] if len(matches) == 1 else None
-
-
-def _relative_module(path, level, module):
-    parts = path.rsplit("/", 1)[0].split("/") if "/" in path else ()
-    if level > len(parts) + 1:
-        return None
-    return ".".join(
-        (*parts[: len(parts) + 1 - level], *(module.split(".") if module else ()))
-    )
-
-
-def _absolute_import_targets(statement, python_paths):
-    return {
-        target
-        for alias in statement.names
-        if (target := _match_module(alias.name, python_paths)) is not None
-    }
-
-
-def _from_import_candidates(path, statement):
-    base = (
-        _relative_module(path, statement.level, statement.module)
-        if statement.level
-        else statement.module
-    )
-    if base is None:
-        return []
-    if statement.module is None and statement.level:
-        return [
-            [f"{base}.{alias.name}" if base else alias.name]
-            for alias in statement.names
+def _first_matching_file(module_names, python_paths):
+    """Return the only file of the first module name that has exactly one."""
+    for name in module_names:
+        suffix = "/" + name.replace(".", "/")
+        matches = [
+            path for path in python_paths
+            if ("/" + path[:-3].removesuffix("/__init__")).endswith(suffix)
         ]
-    if statement.names and not (
-        len(statement.names) == 1 and statement.names[0].name == "*"
-    ):
-        return [[f"{base}.{alias.name}", base] for alias in statement.names]
-    return [[base]]
+        if len(matches) == 1:
+            return matches[0]
+    return None
 
 
-def _from_import_targets(path, statement, python_paths):
-    result = set()
-    for candidates in _from_import_candidates(path, statement):
-        for name in candidates:
-            target = _match_module(name, python_paths)
-            if target is not None:
-                result.add(target)
-                break
-    return result
-
-
-def _import_statement_targets(path, statement, python_paths):
+def _imported_module_names(path, statement):
+    """Return, for each imported name, the module names to try in order."""
     if isinstance(statement, ast.Import):
-        return _absolute_import_targets(statement, python_paths)
-    if isinstance(statement, ast.ImportFrom):
-        return _from_import_targets(path, statement, python_paths)
-    return set()
-
-
-def _import_targets(path, source, python_paths):
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return set()
-    result = set()
-    for statement in ast.walk(tree):
-        result.update(_import_statement_targets(path, statement, python_paths))
-    return result
+        return [[alias.name] for alias in statement.names]
+    if not isinstance(statement, ast.ImportFrom):
+        return []
+    base = [statement.module] if statement.module else []
+    if statement.level:
+        parts = path.split("/")
+        if statement.level > len(parts):
+            return []
+        base = parts[:-statement.level] + base
+    # "from . import name" never means the package itself; "import *" always does.
+    fallback = [".".join(base)] if statement.module else []
+    return [[".".join([*base, alias.name]), *fallback] for alias in statement.names]
 
 
 def _import_targets_with_lines(path, source, python_paths):
@@ -93,107 +42,71 @@ def _import_targets_with_lines(path, source, python_paths):
     return {
         (target, statement.lineno)
         for statement in ast.walk(tree)
-        for target in _import_statement_targets(path, statement, python_paths)
+        for module_names in _imported_module_names(path, statement)
+        if (target := _first_matching_file(module_names, python_paths)) is not None
+    }
+
+
+def _import_targets(path, source, python_paths):
+    return {
+        target
+        for target, _line in _import_targets_with_lines(path, source, python_paths)
     }
 
 
 def find_cycles(edges):
     """Return multi-node strongly connected components and their internal edges."""
-    edges = list(edges)
-    adjacency, reverse = _cycle_adjacency(edges)
-    finish_order = _cycle_finish_order(adjacency)
-    components = _cycle_components(reverse, finish_order)
-    cycle_edges = _internal_cycle_edges(edges, components)
+    edges = {(source, target) for source, target in edges}
+    targets = defaultdict(set)
+    for source, target in edges:
+        targets[source].add(target)
+
+    reachable = {}
+    for start in targets:
+        reached = reachable[start] = set()
+        pending = [start]
+        while pending:
+            found = targets.get(pending.pop(), set()) - reached
+            reached |= found
+            pending.extend(found)
+
+    # Two features share a cycle when each can reach the other.
+    components = {
+        tuple(sorted({node} | {other for other in reached if node in reachable.get(other, ())}))
+        for node, reached in reachable.items()
+    }
+    components = sorted(component for component in components if len(component) > 1)
+    cycle_edges = {
+        edge for edge in edges
+        if any(set(edge) <= set(component) for component in components)
+    }
     return components, cycle_edges
 
 
-def _cycle_adjacency(edges):
-    adjacency = {}
-    reverse = {}
-    for source, target in edges:
-        adjacency.setdefault(source, set()).add(target)
-        adjacency.setdefault(target, set())
-        reverse.setdefault(target, set()).add(source)
-        reverse.setdefault(source, set())
-    return adjacency, reverse
-
-
-def _cycle_finish_order(adjacency):
-    visited = set()
-    finish_order = []
-    for node in sorted(adjacency):
-        if node in visited:
-            continue
-        stack = [(node, False)]
-        while stack:
-            current, expanded = stack.pop()
-            if expanded:
-                finish_order.append(current)
-            elif current not in visited:
-                visited.add(current)
-                stack.append((current, True))
-                stack.extend(
-                    (target, False)
-                    for target in sorted(adjacency[current], reverse=True)
-                )
-    return finish_order
-
-
-def _cycle_components(reverse, finish_order):
-    visited = set()
-    components = []
-    for node in reversed(finish_order):
-        if node in visited:
-            continue
-        component = []
-        pending = [node]
-        visited.add(node)
-        while pending:
-            current = pending.pop()
-            component.append(current)
-            for source in sorted(reverse[current], reverse=True):
-                if source not in visited:
-                    visited.add(source)
-                    pending.append(source)
-        if len(component) > 1:
-            components.append(tuple(sorted(component)))
-    return sorted(components)
-
-
-def _internal_cycle_edges(edges, components):
-    component_by_node = {
-        node: component for component in components for node in component
-    }
+def _mentions(source, names, boundaries):
     return {
-        (source, target)
-        for source, target in edges
-        if source in component_by_node
-        and component_by_node[source] == component_by_node.get(target)
+        name
+        for name in names
+        # A mention must contain the complete name, so skip impossible regex searches.
+        if name in source
+        and re.search(
+            rf"(?<![{boundaries}]){re.escape(name)}(?![{boundaries}])", source
+        )
     }
 
 
 def file_mentions(path, source, tracked_paths):
     """Return other mentioned paths with explicit directories and clean boundaries."""
-    result = set()
-    for target in tracked_paths:
-        if target == path or "/" not in target:
-            continue
-        pattern = re.compile(rf"(?<![\w./-]){re.escape(target)}(?![\w./-])")
-        if pattern.search(source):
-            result.add(target)
-    return result
+    return _mentions(
+        source,
+        (target for target in tracked_paths if target != path and "/" in target),
+        r"\w./-",
+    )
 
 
 def name_mentions(source, names):
     """Return declared names mentioned as whole words in source text."""
-    return {
-        name
-        for name in names
-        if re.search(
-            rf"(?<![A-Za-z0-9_-]){re.escape(name)}(?![A-Za-z0-9_-])",
-            source,
-        )
-    }
+    return _mentions(source, names, "A-Za-z0-9_-")
 
 
 def directory_mentions(
@@ -201,23 +114,16 @@ def directory_mentions(
 ):
     """Return directly populated features named outside slash-delimited paths."""
     directory_names = {
-        feature_id: directory.rsplit("/", 1)[-1] if directory else ""
+        feature_id: directory.rsplit("/", 1)[-1]
         for feature_id, directory in directory_features.items()
         if feature_id in features_with_files
     }
-    unique_names = {
-        name
-        for name, count in Counter(directory_names.values()).items()
-        if name and count == 1
-    }
-    mentioned = {
-        name
-        for name in unique_names
-        if re.search(
-            rf"(?<![A-Za-z0-9_/-]){re.escape(name)}(?![A-Za-z0-9_/-])",
-            source,
-        )
-    }
+    name_counts = Counter(directory_names.values())
+    mentioned = _mentions(
+        source,
+        (name for name, count in name_counts.items() if name and count == 1),
+        "A-Za-z0-9_/-",
+    )
     return {
         feature_id
         for feature_id, name in directory_names.items()
